@@ -1,0 +1,12 @@
+# Keep LF line endings in every checkout, including Windows. The client's
+# build parses its source text, which breaks on CRLF.
+* text=auto eol=lf
+*.exe binary
+*.zip binary
+*.png binary
+*.ico binary
+*.gif binary
+*.jpg binary
+*.mp3 binary
+*.ogg binary
+*.wav binary
