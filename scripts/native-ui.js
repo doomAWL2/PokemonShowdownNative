@@ -1293,6 +1293,7 @@
 											'<input type="range" id="psn-notif" class="psn-range" min="0" max="100" step="1" value="50">' +
 										'</div>' +
 										'<div class="psn-actions">' +
+											'<button type="button" class="psn-btn" id="psn-test-sound">Test sound</button>' +
 											'<button type="button" class="psn-btn" id="psn-open-sound">Open full sound panel</button>' +
 										'</div>' +
 									'</section>' +
@@ -1461,6 +1462,7 @@
 			if (!t || !t.getAttribute) return;
 			if (t.id === 'psn-mute') {
 				setPref('mute', !!t.checked);
+				syncLiveAudio();
 				refreshSettings();
 				return;
 			}
@@ -1535,6 +1537,32 @@
 			closeOverlay();
 			if (window.PS && typeof PS.join === 'function') PS.join('volume');
 		});
+		var testSound = root.querySelector('#psn-test-sound');
+		if (testSound) {
+			testSound.addEventListener('click', function () {
+				var p = prefs();
+				var bs = window.BattleSound;
+				if (!bs || typeof bs.playSound !== 'function') {
+					flashButton(testSound, 'Sound is not ready');
+					return;
+				}
+				if (p && p.mute) {
+					flashButton(testSound, 'Sound is muted');
+					return;
+				}
+				var vol = p && typeof p.notifvolume === 'number' ? p.notifvolume : 50;
+				if (!vol) {
+					flashButton(testSound, 'Notifications at 0%');
+					return;
+				}
+				try {
+					bs.playSound('audio/notification.wav', vol);
+					flashButton(testSound, 'Playing test sound');
+				} catch (e) {
+					flashButton(testSound, 'Could not play sound');
+				}
+			});
+		}
 		root.querySelector('#psn-open-client-options').addEventListener('click', function () {
 			closeOverlay();
 			if (window.PS && typeof PS.join === 'function') PS.join('options');
@@ -1548,12 +1576,39 @@
 		return root;
 	}
 
+	function syncLiveAudio() {
+		// Keep any music that is already playing in step with the sliders. The
+		// client only sets the volume of a BGM track when it starts. v0.5.0
+		// also fixes this in battle-sound.ts, but this covers the live track.
+		var p = prefs();
+		var bs = window.BattleSound;
+		if (!p || !bs || !bs.bgm) return;
+		var vol = p.mute ? 0 : Math.max(0, Math.min(100, Number(p.musicvolume) || 0)) / 100;
+		for (var i = 0; i < bs.bgm.length; i++) {
+			var track = bs.bgm[i];
+			if (track && track.sound) {
+				try { track.sound.volume = vol; } catch (e) {}
+			}
+		}
+		if (typeof bs.setEffectVolume === 'function' && !p.mute) {
+			try { bs.setEffectVolume(Number(p.effectvolume) || 0); } catch (e) {}
+		}
+	}
+
 	function bindRange(selector, prefKey, outSelector) {
 		var input = root.querySelector(selector);
 		var out = root.querySelector(outSelector);
 		input.addEventListener('input', function () {
 			var value = Math.max(0, Math.min(100, Math.round(Number(input.value) || 0)));
 			setPref(prefKey, value);
+			if (prefKey === 'notifvolume') {
+				var p = prefs();
+				if (p && !p.mute && value && window.BattleSound && typeof window.BattleSound.playSound === 'function') {
+					try { window.BattleSound.playSound('audio/notification.wav', value); } catch (e) {}
+				}
+			} else {
+				syncLiveAudio();
+			}
 			out.textContent = value + '%';
 		});
 	}
@@ -3052,7 +3107,7 @@
 					clearInterval(wait);
 					if (typeof PS.prefs.subscribe === 'function') {
 						PS.prefs.subscribe(function (key) {
-							if (!key || key === 'theme' || key === 'mute' || key === 'musicvolume' || key === 'effectvolume') {
+							if (!key || key === 'theme' || key === 'mute' || key === 'musicvolume' || key === 'effectvolume' || key === 'notifvolume') {
 								if (state.open && state.tab === 'settings') refreshSettings();
 							}
 						});

@@ -51,14 +51,15 @@ export class BattleBGM {
 
 	actuallyResume() {
 		if (this !== BattleSound.currentBgm()) return;
-		if (this.isActuallyPlaying) return;
-
 		if (!this.sound) this.sound = BattleSound.getSound(this.url);
 		if (!this.sound) return;
+		// Keep the live volume in step with the volume slider even while the
+		// music is already playing.
+		this.sound.volume = Math.max(0, Math.min(1, BattleSound.bgmVolume / 100));
+		if (this.isActuallyPlaying) return;
 		if (this.willRewind) this.sound.currentTime = 0;
 		this.willRewind = false;
 		this.isActuallyPlaying = true;
-		this.sound.volume = BattleSound.bgmVolume / 100;
 		this.sound.play();
 		this.updateTime();
 	}

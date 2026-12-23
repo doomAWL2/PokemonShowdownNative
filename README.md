@@ -15,8 +15,9 @@ Requires Microsoft Edge WebView2, which is included in Windows 10 and 11. The in
 
 See [CHANGELOG.md](CHANGELOG.md) for every change, and the release notes for a short summary of each release.
 
-## Features (v0.4.1)
+## Features (v0.5.0)
 
+- **Sidebar and battle layout (v0.5.0).** Hide and show the sidebar with the button in the sidebar header (the choice is remembered). In battles, the stage can grow up to 1.5× its base size and the battle chat is a small box in the bottom-right corner with a **Chat** toggle, like a Roblox-style chat. Battle rooms in the sidebar show the format badge above the player names.
 - **Update popup and version switcher.** The app checks GitHub for a newer release at start and offers **Update now** or **Not now**. Settings → Updates keeps the available update and lists every release, so you can install an older or newer version. Since v0.4.1, **Update now** starts the installer through a UAC prompt when the app is not running as admin, because the Windows installer needs admin rights.
 - **Online and login.** Connects directly to the Showdown game server and sends login server queries through a Rust proxy with saved cookies, so login works from the app.
 - **New layout.** Left app sidebar, Home dashboard with Quick Battle hero and action tiles, battle command deck, modern chat feed and composer, and a clean geometric background. Sharp dark and light themes. Switch theme from Settings or the client's Options. The choice is saved.

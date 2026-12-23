@@ -2172,7 +2172,11 @@ export const PS = new class extends PSModel {
 		return false;
 	}
 	chooseBattleLayout(width: number, height: number, preference?: BattleLayoutPreference | null) {
-		let scale = Math.min(1, width / 640, height / 360);
+		// The native shell puts the battle chat in a small corner box, so the
+		// battle stage can grow larger than its 640x360 base size.
+		const nativeShell = !!document.body?.classList.contains('psn-shell');
+		const maxScale = nativeShell ? 1.5 : 1;
+		let scale = Math.min(maxScale, width / 640, height / 360);
 		const uncappedBattleHeight = Math.round(360 * scale);
 		let layout: BattlePanelLayout = width > 780 ? 'side-by-side' :
 			height < uncappedBattleHeight + 150 ? 'scrolling' : 'top-and-bottom';
@@ -2182,7 +2186,16 @@ export const PS = new class extends PSModel {
 			layout = preferredLayout;
 		}
 		if (layout === 'side-by-side' && width >= 500) {
-			scale = Math.min(scale, Math.max(0, width - 180) / 640);
+			const legacyScale = Math.min(1, width / 640, height / 360, Math.max(0, width - 180) / 640);
+			if (nativeShell && width >= 980) {
+				// Reserve 330px on the right for the compact chat box, and 410px
+				// below the stage for the command deck, but never shrink below the
+				// classic size (scrolling beats a tiny stage).
+				const cornerScale = Math.min(scale, (width - 330) / 640, Math.max(0, height - 410) / 360);
+				scale = Math.max(legacyScale, cornerScale);
+			} else {
+				scale = legacyScale;
+			}
 		} else if (layout === 'top-and-bottom') {
 			scale = Math.min(scale, Math.max(0, height - 180) / 360);
 		}

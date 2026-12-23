@@ -2,6 +2,25 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-23
+
+### Added
+- **Hide sidebar** button in the sidebar brand block. When the sidebar is hidden, a small button at the top-left brings it back. The choice is saved in `localStorage` (`psn_sidebar_collapsed`).
+- **Compact corner chat in battles.** In wide battle rooms, the battle log and its input become a small box in the bottom-right corner (320 × 236 px, smaller text), like a Roblox-style chat box. A **Chat** button above the box hides and shows it. The battle log no longer takes the full right side, so the chat box stays out of the battle stage.
+- **Test sound** button in Settings → Audio, and a test sound plays when the Notifications volume slider moves.
+- `syncLiveAudio()` in `scripts/native-ui.js`: keeps music that is already playing in step with the volume sliders and the mute toggle.
+
+### Changed
+- **Bigger battle stage in the native app.** `chooseBattleLayout` (`play.pokemonshowdown.com/src/client-main.ts`) now lets the 640×360 battle frame scale up to 1.5× in the native shell. In wide rooms (980 px or more) it reserves 330 px on the right for the corner chat and 410 px below the stage for the command deck, but never shrinks below the old size (the room scrolls instead).
+- Battle room rows in the sidebar show the format badge on its own line above the player names, instead of the format text spilling into the title.
+- The content top bar (`.mini-header`) has left padding, so the Home icon no longer sits against the sidebar edge.
+- Version bumped to `0.5.0` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.lock`.
+
+### Fixed
+- **HP bars in switch cards are full at full HP.** The fill width is now a percentage of the track (`panel-battle.tsx`) instead of a fixed 92 px, so a full-HP bar fills the whole green track.
+- **Audio settings now take effect on music that is already playing.** `BattleBGM.actuallyResume` (`battle-sound.ts`) now updates the track volume before its early return, so moving the Music volume slider or Mute changes the live music.
+- Clicking **Test sound** when muted or with Notifications at 0% now says so instead of doing nothing.
+
 ## [0.4.1] - 2026-12-23
 
 ### Fixed

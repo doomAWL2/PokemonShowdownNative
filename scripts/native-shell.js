@@ -12,8 +12,13 @@
 	'use strict';
 
 	var BRAND_ID = 'psn-shell-brand';
+	var SIDEBAR_TOGGLE_ID = 'psn-shell-sidebar-toggle';
+	var SIDEBAR_KEY = 'psn_sidebar_collapsed';
+	var CHAT_TOGGLE_CLASS = 'psn-battle-chat-toggle';
 	var root = document.documentElement;
 	var scheduled = false;
+	var sidebarCollapsed = false;
+	try { sidebarCollapsed = window.localStorage.getItem(SIDEBAR_KEY) === '1'; } catch (e) {}
 
 	// The client rewrites <body class="dark"> when the theme changes, which
 	// drops our class. Keep it applied from a dedicated observer.
@@ -74,8 +79,85 @@
 		} catch (e) {}
 	}
 
+	/* ---------------------------------------------------------------- */
+	/* Sidebar collapse toggle                                          */
+	/* ---------------------------------------------------------------- */
+
+	function applySidebarState() {
+		root.classList.toggle('psn-sidebar-collapsed', sidebarCollapsed);
+		var btn = document.getElementById(SIDEBAR_TOGGLE_ID);
+		if (btn) {
+			btn.setAttribute('aria-expanded', sidebarCollapsed ? 'false' : 'true');
+			btn.title = sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar';
+			btn.setAttribute('aria-label', btn.title);
+		}
+	}
+
+	function ensureSidebarToggle() {
+		if (!document.body) return;
+		var btn = document.getElementById(SIDEBAR_TOGGLE_ID);
+		if (!btn) {
+			btn = document.createElement('button');
+			btn.id = SIDEBAR_TOGGLE_ID;
+			btn.type = 'button';
+			btn.className = 'psn-shell-sidebar-toggle';
+			btn.innerHTML =
+				'<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">' +
+					'<path d="M9.5 3 4.5 8l5 5M13.2 3 8.2 8l5 5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/>' +
+				'</svg>';
+			btn.addEventListener('click', function () {
+				sidebarCollapsed = !sidebarCollapsed;
+				try { window.localStorage.setItem(SIDEBAR_KEY, sidebarCollapsed ? '1' : '0'); } catch (e) {}
+				applySidebarState();
+				try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+				schedule();
+			});
+		}
+		if (btn.parentNode !== document.body) document.body.appendChild(btn);
+		applySidebarState();
+	}
+
+	/* ---------------------------------------------------------------- */
+	/* Battle rooms: compact corner chat                                */
+	/* ---------------------------------------------------------------- */
+
+	function ensureBattleChatToggle(room) {
+		var btn = room.querySelector('.' + CHAT_TOGGLE_CLASS);
+		if (!btn) {
+			btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = CHAT_TOGGLE_CLASS;
+			btn.setAttribute('aria-expanded', 'true');
+			btn.innerHTML =
+				'<span>Chat</span>' +
+				'<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" focusable="false">' +
+					'<path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>' +
+				'</svg>';
+			btn.addEventListener('click', function (ev) {
+				ev.preventDefault();
+				ev.stopPropagation();
+				var hidden = room.classList.toggle('psn-battle-chat-hidden');
+				btn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+			});
+			room.appendChild(btn);
+		}
+		return btn;
+	}
+
+	function enhanceBattleRoom(room) {
+		room.classList.add('psn-battle-room');
+		var roomWidth = room.clientWidth || (window.innerWidth - 243);
+		var corner = roomWidth >= 980;
+		room.classList.toggle('psn-battle-corner', corner);
+		if (corner) {
+			var btn = ensureBattleChatToggle(room);
+			if (btn) btn.setAttribute('aria-expanded', room.classList.contains('psn-battle-chat-hidden') ? 'false' : 'true');
+		}
+	}
+
 	function enhance() {
 		ensureShellClass();
+		ensureSidebarToggle();
 		var header = document.getElementById('header');
 		if (header && header.classList.contains('header-vertical')) {
 			ensureBrand(header);
@@ -93,7 +175,7 @@
 		// Mark battle rooms (used for the stage/command-deck styling).
 		var rooms = document.querySelectorAll('.ps-room[id^="room-battle-"]');
 		for (var i = 0; i < rooms.length; i++) {
-			rooms[i].classList.add('psn-battle-room');
+			enhanceBattleRoom(rooms[i]);
 		}
 	}
 
@@ -155,6 +237,7 @@
 	function start() {
 		forceVerticalLayout();
 		document.addEventListener('keydown', onKeyDown, true);
+		applySidebarState();
 
 		var attempts = 0;
 		var wait = setInterval(function () {
@@ -162,6 +245,11 @@
 				clearInterval(wait);
 				enhance();
 				schedule();
+				// The shell class changes the battle layout scale, so ask the
+				// client to lay its rooms out again once the class is in place.
+				setTimeout(function () {
+					try { window.dispatchEvent(new Event('resize')); } catch (e) {}
+				}, 0);
 			} else if (++attempts > 200) {
 				clearInterval(wait);
 			}
