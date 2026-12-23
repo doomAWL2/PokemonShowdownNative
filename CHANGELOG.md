@@ -2,6 +2,12 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [0.5.2] - 2026-12-23
+
+### Removed
+- **Drag-to-resize battle bar.** The drag handle above the moves and switch panel is removed, together with its settings card (**Reset battle bar size**), the saved height (`psn_battle_controls_height`) and related CSS. The battle controls now always use the fixed, fitting layout from v0.5.1. Any saved height is cleared on start.
+- Version bumped to `0.5.2` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.lock`.
+
 ## [0.5.1] - 2026-12-23
 
 ### Changed

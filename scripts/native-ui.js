@@ -1305,15 +1305,7 @@
 											'<div><div class="psn-setting-title">Hover stats in battle</div><div class="psn-setting-desc">Show types, abilities and base stats when you hover a Pokémon.</div></div>' +
 											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="hoverStats" aria-label="Hover stats in battle"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
 										'</div>' +
-									'</section>' +
-									'<section class="psn-card">' +
-										'<h3 class="psn-h3">Battle bar</h3>' +
-										'<p class="psn-muted">Drag the bar at the top of the moves and switch panel to resize it. Your size is remembered.</p>' +
-										'<p class="psn-hint" id="psn-bar-height-info">Current height: default</p>' +
-										'<div class="psn-actions">' +
-											'<button type="button" class="psn-btn" id="psn-reset-bar">Reset battle bar size</button>' +
-										'</div>' +
-									'</section>' +
+																			'</section>' +
 								'</section>' +
 								'<section class="psn-settings-cat" data-psn-settings-pane="chat" role="tabpanel">' +
 									'<div class="psn-cat-head"><h2 class="psn-h2">Chat</h2><p class="psn-muted">Reading density and client options.</p></div>' +
@@ -1567,12 +1559,6 @@
 			closeOverlay();
 			if (window.PS && typeof PS.join === 'function') PS.join('options');
 		});
-		root.querySelector('#psn-reset-bar').addEventListener('click', function () {
-			api.resetBattleBar();
-			refreshSettings();
-			flashButton(this, 'Battle bar size reset');
-		});
-
 		return root;
 	}
 
@@ -1656,7 +1642,6 @@
 		state.open = true;
 		root.removeAttribute('hidden');
 		document.body.classList.add('psn-overlay-open');
-		positionBarHandle();
 		if (tab === 'settings' && typeof category === 'string' && category) {
 			state.settingsCategory = category;
 		}
@@ -1684,7 +1669,6 @@
 		document.body.classList.remove('psn-overlay-open');
 		if (root) root.setAttribute('hidden', '');
 		hideHoverCard();
-		positionBarHandle();
 	}
 
 	document.addEventListener('keydown', function (ev) {
@@ -2222,12 +2206,6 @@
 		setRange('#psn-music', '#psn-music-out', mv);
 		setRange('#psn-effects', '#psn-effects-out', ev);
 		setRange('#psn-notif', '#psn-notif-out', nv);
-
-		var barInfo = root.querySelector('#psn-bar-height-info');
-		if (barInfo) {
-			var h = getStoredBarHeight();
-			barInfo.textContent = h != null ? ('Current height: ' + Math.round(h) + 'px') : 'Current height: default';
-		}
 
 		var about = root.querySelector('#psn-about');
 		if (about) {
@@ -2902,174 +2880,19 @@
 	document.addEventListener('scroll', function () { hideHoverCard(); }, true);
 	window.addEventListener('blur', function () { hideHoverCard(); });
 
-	/* ------------------------------------------------------------------ */
-	/* Resizable battle controls                                           */
-	/* ------------------------------------------------------------------ */
-
-	var BAR_KEY = 'psn_battle_controls_height';
-	var BAR_MIN = 150;
-
-	function getStoredBarHeight() {
-		try {
-			var raw = window.localStorage.getItem(BAR_KEY);
-			if (!raw) return null;
-			var n = parseFloat(raw);
-			return isFinite(n) && n >= BAR_MIN ? n : null;
-		} catch (e) {
-			return null;
-		}
-	}
-
-	function maxBarHeight() {
-		return Math.max(BAR_MIN + 40, Math.round(window.innerHeight * 0.7));
-	}
-
-	function clampBarHeight(h) {
-		return Math.max(BAR_MIN, Math.min(maxBarHeight(), Math.round(h)));
-	}
-
-	// The client re-renders its battle controls with Preact, which can reset
-	// inline styles and child nodes. So the size is applied through a class and
-	// a CSS variable on <html>, and the drag handle is a separate fixed element
-	// that follows the top edge of the visible controls.
-	var barHandle = null;
-	var barControls = null;
-
-	function setBarHeight(height) {
-		if (height == null) {
-			document.body.classList.remove('psn-bar-sized');
-			document.documentElement.style.removeProperty('--psn-bar-h');
-			return;
-		}
-		height = clampBarHeight(height);
-		document.documentElement.style.setProperty('--psn-bar-h', height + 'px');
-		document.body.classList.add('psn-bar-sized');
-	}
-
-	function restoreBarHeight() {
-		var h = getStoredBarHeight();
-		if (h != null) {
-			setBarHeight(h);
-		} else {
-			setBarHeight(null);
-		}
-	}
-
-	function visibleBattleControls() {
-		var controls = document.querySelectorAll('.battle-controls');
-		for (var i = 0; i < controls.length; i++) {
-			var el = controls[i];
-			if (!el.offsetParent && el.getClientRects().length === 0) continue;
-			var rect = el.getBoundingClientRect();
-			if (rect.width < 40 || rect.height < 20) continue;
-			if (rect.bottom < 0 || rect.top > window.innerHeight) continue;
-			return el;
-		}
-		return null;
-	}
-
-	function ensureBarHandle() {
-		if (!barHandle) {
-			barHandle = document.createElement('div');
-			barHandle.id = 'psn-splitter';
-			barHandle.className = 'psn-splitter';
-			barHandle.setAttribute('role', 'separator');
-			barHandle.setAttribute('aria-orientation', 'horizontal');
-			barHandle.setAttribute('aria-label', 'Resize battle controls');
-			barHandle.title = 'Drag to resize battle controls';
-			barHandle.innerHTML = '<span class="psn-splitter-grip"></span>';
-			barHandle.addEventListener('pointerdown', onBarPointerDown);
-			barHandle.addEventListener('click', function (ev) {
-				ev.preventDefault();
-				ev.stopPropagation();
-			});
-			document.body.appendChild(barHandle);
-		}
-		return barHandle;
-	}
-
-	function positionBarHandle() {
-		var handle = ensureBarHandle();
-		if (state.open) {
-			handle.setAttribute('hidden', '');
-			return;
-		}
-		var controls = visibleBattleControls();
-		barControls = controls;
-		if (!controls) {
-			handle.setAttribute('hidden', '');
-			return;
-		}
-		var rect = controls.getBoundingClientRect();
-		var top = rect.top;
-		if (rect.top < 0) {
-			// partially scrolled off: keep the handle at the visible top edge only
-			// when the controls top is still on screen, otherwise hide it
-			handle.setAttribute('hidden', '');
-			return;
-		}
-		handle.removeAttribute('hidden');
-		handle.style.left = Math.round(rect.left) + 'px';
-		handle.style.top = Math.round(top - 6) + 'px';
-		handle.style.width = Math.round(rect.width) + 'px';
-	}
-
-	function onBarPointerDown(ev) {
-		if (ev.button !== undefined && ev.button !== 0) return;
-		var controls = barControls || visibleBattleControls();
-		if (!controls) return;
-		ev.preventDefault();
-		ev.stopPropagation();
-		var handle = barHandle;
-		var startY = ev.clientY;
-		var startH = controls.offsetHeight || 200;
-		try { handle.setPointerCapture(ev.pointerId); } catch (e) {}
-		document.body.classList.add('psn-resizing-bar');
-		function move(ev2) {
-			var next = clampBarHeight(startH + (ev2.clientY - startY));
-			setBarHeight(next);
-			positionBarHandle();
-		}
-		function up() {
-			document.body.classList.remove('psn-resizing-bar');
-			handle.removeEventListener('pointermove', move);
-			handle.removeEventListener('pointerup', up);
-			handle.removeEventListener('pointercancel', up);
-			try { handle.releasePointerCapture(ev.pointerId); } catch (e) {}
-			var finalH = controls.offsetHeight || startH;
-			try { window.localStorage.setItem(BAR_KEY, String(clampBarHeight(finalH))); } catch (e) {}
-			setBarHeight(finalH);
-		}
-		handle.addEventListener('pointermove', move);
-		handle.addEventListener('pointerup', up);
-		handle.addEventListener('pointercancel', up);
-	}
-
 	var scanScheduled = false;
 	function scheduleScan() {
 		if (scanScheduled) return;
 		scanScheduled = true;
 		window.requestAnimationFrame(function () {
 			scanScheduled = false;
-			positionBarHandle();
 			ensureDock();
 		});
 	}
 
 	function scanBattleBars() {
-		positionBarHandle();
 		ensureDock();
 	}
-
-	function resetBattleBar() {
-		try { window.localStorage.removeItem(BAR_KEY); } catch (e) {}
-		setBarHeight(null);
-		positionBarHandle();
-	}
-
-	window.addEventListener('resize', positionBarHandle);
-	document.addEventListener('scroll', positionBarHandle, true);
-	setInterval(positionBarHandle, 500);
 
 	/* ------------------------------------------------------------------ */
 	/* Boot                                                                */
@@ -3078,7 +2901,8 @@
 	function startObservers() {
 		if (!document.body) return;
 		applyNativeSettings();
-		restoreBarHeight();
+		// Remove the saved size from the old resizable battle bar, if any.
+		try { window.localStorage.removeItem('psn_battle_controls_height'); } catch (e) {}
 		var observer = new MutationObserver(function (mutations) {
 			for (var i = 0; i < mutations.length; i++) {
 				if (mutations[i].type === 'childList') {
@@ -3125,7 +2949,6 @@
 		openSettings: function (category) { openOverlay('settings', null, category); },
 		open: function (tab) { openOverlay(tab || 'dex'); },
 		close: closeOverlay,
-		resetBattleBar: resetBattleBar,
 		refreshBattleBars: scanBattleBars,
 		checkForUpdates: checkForUpdates,
 		showUpdatePopup: function (release) { showUpdatePopup(release || state.updateRelease); },

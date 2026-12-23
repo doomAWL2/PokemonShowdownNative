@@ -1,8 +1,7 @@
 // Pokémon Showdown! native bootstrap.
 // Keeps the client's theme preference in step with the native setting that
 // the app saved (installer choice, View menu, or the in-client Options dropdown).
-// Also asks the native UI script to refresh its battle bar and dock once the
-// client is up. Everything here is optional: a missing bridge or a missing
+// Also asks the native UI script to refresh its dock once the client is up. Everything here is optional: a missing bridge or a missing
 // PSNativeUI does nothing.
 (function () {
 	var native = window.__PSNATIVE__ || {};
@@ -35,7 +34,7 @@
 			if (ui && typeof ui.refreshBattleBars === 'function') {
 				try { ui.refreshBattleBars(); } catch (e) {}
 			}
-			// Keep the dock and splitter in step when the client re-renders.
+			// Keep the dock in step when the client re-renders.
 			window.addEventListener('resize', function () {
 				var current = nativeUI();
 				if (current && typeof current.refreshBattleBars === 'function') {
