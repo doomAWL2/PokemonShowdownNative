@@ -2,6 +2,13 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [0.5.1] - 2026-12-23
+
+### Changed
+- **Battle chat is the full-height right column again.** The compact corner chat box and its **Chat** toggle from v0.5.0 are removed. The battle log and its input fill the whole right column beside the battle, and the spectator buttons (user count, Battle options) sit at the top of that column.
+- **Battle column is a little wider and the command deck fits.** In the native app the battle stage can now scale up to 1.55× (992 px wide on large windows) and the layout reserves 260 px for the chat column and 400 px below the stage for the command deck. The deck is slightly more compact (smaller gaps, 62 px move tiles, 42 px switch cards, tighter paddings), the controls stretch to the column width, and the container hides horizontal overflow, so the switch cards no longer get clipped by a scrollbar.
+- Version bumped to `0.5.1` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.lock`.
+
 ## [0.5.0] - 2026-12-23
 
 ### Added

@@ -1,6 +1,6 @@
 [package]
 name = "pokemon-showdown-native"
-version = "0.5.0"
+version = "0.5.1"
 description = "Pokémon Showdown! native desktop client with a modern UI"
 authors = ["doomAWL2"]
 license = "AGPL-3.0-only"

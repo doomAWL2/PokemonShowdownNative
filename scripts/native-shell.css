@@ -1527,122 +1527,76 @@ body.psn-shell .ps-room .battle-log-add {
 	border-top: 1px solid var(--ps-border) !important;
 }
 
-/* Compact corner chat (Roblox-like) for wide battle rooms. The battle stage
- * gets the space; the battle log and its input become a small box in the
- * bottom-right corner with a Chat toggle button. */
-body.psn-shell .psn-battle-room.psn-battle-corner .battle-log {
-	position: absolute !important;
-	left: auto !important;
-	right: 14px !important;
-	top: auto !important;
-	bottom: 66px !important;
-	width: 320px !important;
-	height: 236px !important;
-	border: 1px solid var(--ps-border) !important;
+/* Battle command deck: slightly tighter so the whole deck fits under the
+ * enlarged stage without a scrollbar (v0.5.1). */
+body.psn-shell .psn-battle-room .scrollable-battle-container {
+	overflow-x: hidden;
+}
+
+body.psn-shell .psn-battle-room .battle-controls {
+	left: 0 !important;
+	right: 0 !important;
+	width: auto !important;
+	padding: 10px 12px 10px !important;
+}
+
+body.psn-shell .psn-battle-room .battle-controls::before {
+	margin-bottom: 2px;
+}
+
+body.psn-shell .psn-battle-room .battle-controls .whatdo {
+	margin-bottom: 2px !important;
+	line-height: 1.45 !important;
+}
+
+body.psn-shell .psn-battle-room .moveselect,
+body.psn-shell .psn-battle-room .switchselect,
+body.psn-shell .psn-battle-room .shiftselect {
+	padding: 7px 0 4px !important;
+}
+
+body.psn-shell .psn-battle-room .battle-controls .movemenu {
+	gap: 6px !important;
+}
+
+body.psn-shell .psn-battle-room .battle-controls .movebutton {
+	min-height: 62px !important;
+	padding: 9px 12px 22px 14px !important;
+}
+
+body.psn-shell .psn-battle-room .battle-controls .switchmenu {
+	gap: 5px !important;
+}
+
+body.psn-shell .psn-battle-room .battle-controls .switchmenu button {
+	height: 42px !important;
+	min-height: 42px !important;
+	padding: 5px 6px 10px 46px !important;
+}
+
+body.psn-shell .psn-battle-room .battle-controls .megaevo-box {
+	padding-top: 4px !important;
+}
+
+/* Battle chat: full-height right column again. */
+body.psn-shell .psn-battle-room .battle-log {
+	border-left: 1px solid var(--ps-border) !important;
+	background: var(--ps-chat-bg) !important;
+}
+
+body.psn-shell .psn-battle-room .battle-log .inner {
+	padding: 44px 16px 10px 16px !important;
+}
+
+body.psn-shell .psn-battle-room .chat-log-add {
+	padding: 8px 10px !important;
+	min-height: 48px !important;
 	background: var(--ps-panel) !important;
-	box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 var(--psh-sheen) !important;
-	z-index: 6;
-	font-size: 8.5pt !important;
+	border-top: 1px solid var(--ps-border) !important;
 }
 
-body.psn-shell .psn-battle-room.psn-battle-corner .battle-log .inner {
-	padding: 8px 8px 6px !important;
-}
-
-body.psn-shell .psn-battle-room.psn-battle-corner .battle-log .chat,
-body.psn-shell .psn-battle-room.psn-battle-corner .battle-log .notice {
-	padding: 2px 5px !important;
-	line-height: 1.35 !important;
-	font-size: 8.5pt !important;
-}
-
-body.psn-shell .psn-battle-room.psn-battle-corner .battle-log .battle-history {
-	padding: 0 !important;
-	line-height: 1.35 !important;
-}
-
-body.psn-shell .psn-battle-room.psn-battle-corner .battle-log .turn {
-	margin: 6px 0 3px !important;
-}
-
-body.psn-shell .psn-battle-room.psn-battle-corner .chat-log-add {
-	position: absolute !important;
-	left: auto !important;
-	right: 14px !important;
-	bottom: 14px !important;
-	width: 320px !important;
-	min-height: 0 !important;
-	padding: 5px !important;
-	background: var(--ps-panel) !important;
-	border: 1px solid var(--ps-border) !important;
-	box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3) !important;
-	z-index: 6;
-}
-
-body.psn-shell .psn-battle-room.psn-battle-corner .chat-log-add .chatbox::after {
+body.psn-shell .psn-battle-room .chat-log-add .chatbox::after {
 	display: none !important;
-}
-
-body.psn-shell .psn-battle-room.psn-battle-corner .chat-log-add .chatbox .textbox,
-body.psn-shell .psn-battle-room.psn-battle-corner .chat-log-add .chatbox pre.textbox {
-	min-height: 28px !important;
-	padding: 5px 8px !important;
-	font-size: 9pt !important;
-}
-
-body.psn-shell .psn-battle-room.psn-battle-corner .battle-userlist {
-	display: none !important;
-}
-
-body.psn-shell .psn-battle-room.psn-battle-corner.psn-battle-chat-hidden .battle-log,
-body.psn-shell .psn-battle-room.psn-battle-corner.psn-battle-chat-hidden .chat-log-add {
-	display: none !important;
-}
-
-body.psn-shell .psn-battle-chat-toggle {
-	position: absolute;
-	right: 14px;
-	bottom: 312px;
-	z-index: 7;
-	display: none;
-	align-items: center;
-	gap: 6px;
-	height: 28px;
-	padding: 0 10px;
-	margin: 0;
-	background: var(--ps-surface-2);
-	border: 1px solid var(--ps-border);
-	border-radius: 0;
-	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
-	color: var(--ps-text-2);
-	font-family: var(--ps-font);
-	font-size: 8.5px;
-	font-weight: 800;
-	letter-spacing: 0.12em;
-	text-transform: uppercase;
-	cursor: pointer;
-}
-
-body.psn-shell .psn-battle-room.psn-battle-corner .psn-battle-chat-toggle {
-	display: inline-flex;
-}
-
-body.psn-shell .psn-battle-chat-toggle:hover {
-	color: var(--ps-text);
-	border-color: var(--ps-accent-2);
-	background: var(--ps-surface-3);
-}
-
-body.psn-shell .psn-battle-chat-toggle svg {
-	transition: transform 120ms ease;
-}
-
-body.psn-shell .psn-battle-room.psn-battle-chat-hidden .psn-battle-chat-toggle {
-	bottom: 14px;
-}
-
-body.psn-shell .psn-battle-room.psn-battle-chat-hidden .psn-battle-chat-toggle svg {
-	transform: rotate(180deg);
 }
 
 /* HP bars in the switch cards now use percent widths, so a full-HP bar

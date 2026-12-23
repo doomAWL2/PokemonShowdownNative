@@ -118,41 +118,16 @@
 	}
 
 	/* ---------------------------------------------------------------- */
-	/* Battle rooms: compact corner chat                                */
+	/* Battle rooms                                                     */
 	/* ---------------------------------------------------------------- */
-
-	function ensureBattleChatToggle(room) {
-		var btn = room.querySelector('.' + CHAT_TOGGLE_CLASS);
-		if (!btn) {
-			btn = document.createElement('button');
-			btn.type = 'button';
-			btn.className = CHAT_TOGGLE_CLASS;
-			btn.setAttribute('aria-expanded', 'true');
-			btn.innerHTML =
-				'<span>Chat</span>' +
-				'<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" focusable="false">' +
-					'<path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>' +
-				'</svg>';
-			btn.addEventListener('click', function (ev) {
-				ev.preventDefault();
-				ev.stopPropagation();
-				var hidden = room.classList.toggle('psn-battle-chat-hidden');
-				btn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
-			});
-			room.appendChild(btn);
-		}
-		return btn;
-	}
 
 	function enhanceBattleRoom(room) {
 		room.classList.add('psn-battle-room');
-		var roomWidth = room.clientWidth || (window.innerWidth - 243);
-		var corner = roomWidth >= 980;
-		room.classList.toggle('psn-battle-corner', corner);
-		if (corner) {
-			var btn = ensureBattleChatToggle(room);
-			if (btn) btn.setAttribute('aria-expanded', room.classList.contains('psn-battle-chat-hidden') ? 'false' : 'true');
-		}
+		// The battle chat is the full-height right column again (v0.5.1).
+		// Remove the old compact corner chat state and its toggle button.
+		room.classList.remove('psn-battle-corner', 'psn-battle-chat-hidden');
+		var oldToggle = room.querySelector('.' + CHAT_TOGGLE_CLASS);
+		if (oldToggle && oldToggle.parentNode) oldToggle.parentNode.removeChild(oldToggle);
 	}
 
 	function enhance() {
