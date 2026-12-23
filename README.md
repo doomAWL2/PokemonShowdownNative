@@ -15,6 +15,10 @@ Requires Microsoft Edge WebView2, which is included in Windows 10 and 11. The in
 
 See [CHANGELOG.md](CHANGELOG.md) for every change, and the release notes for a short summary of each release.
 
+## Browser extension (free download)
+
+The same look and tools are also available as a Chromium browser extension for **Chrome, Edge, Vivaldi, Opera GX and Brave** (no store account needed). Download `ShowdownBrowserExtentionUI.zip` from the public release [extension-latest](https://github.com/doomAWL2/PokemonShowdownNative/releases/tag/extension-latest) or from the Actions artifact, unzip it, turn on Developer mode on your browser's extensions page and click **Load unpacked**. Then open https://play.pokemonshowdown.com/beta once to use the new Showdown client with the full sidebar layout. See [extension/README.md](extension/README.md) for details and limits.
+
 ## Features (v0.5.2)
 
 - **Sidebar and battle layout (v0.5.0–v0.5.1).** Hide and show the sidebar with the button in the sidebar header (the choice is remembered). In battles, the stage can grow up to 1.55× its base size, the move and switch deck is a little more compact so it fits without a scrollbar, and the battle chat fills the full-height right column. Battle rooms in the sidebar show the format badge above the player names.

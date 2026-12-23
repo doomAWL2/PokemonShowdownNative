@@ -1,0 +1,10 @@
+/*
+ * Pokémon Showdown! Native extension - extra styles for the browser build.
+ * The desktop app updates and installer cards do not apply to an extension
+ * that is loaded from GitHub Actions or the Chrome Web Store.
+ */
+
+.psn-subnav-item[data-psn-settings-cat="updates"],
+.psn-settings-cat[data-psn-settings-pane="updates"] {
+	display: none !important;
+}

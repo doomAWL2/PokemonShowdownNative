@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "Pokémon Showdown! Native",
+  "version": "0.5.2",
+  "description": "The Pokémon Showdown! Native look and tools in Chrome: sidebar, Home, Pokédex, type chart, hover stats and battle layout.",
+  "minimum_chrome_version": "111",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Open Pokémon Showdown!",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [],
+  "host_permissions": [
+    "https://pokemondb.net/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://play.pokemonshowdown.com/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://play.pokemonshowdown.com/*"],
+      "js": ["config.js", "data/native-abilities.js", "data/native-moves.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://play.pokemonshowdown.com/*"],
+      "css": ["native-theme.css", "native-shell.css", "native-ui.css", "extension.css"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://play.pokemonshowdown.com/*"],
+      "js": ["native-shell.js", "native-ui.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ]
+}

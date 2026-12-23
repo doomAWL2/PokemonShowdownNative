@@ -13,6 +13,9 @@ play.pokemonshowdown.com/index.html
 play.pokemonshowdown.com/sprites/ani*/
 /caches/eslintcache.json
 
+# Extension build output
+/dist/
+
 # Tauri build output
 src-tauri/target/
 src-tauri/gen/

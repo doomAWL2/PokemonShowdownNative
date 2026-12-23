@@ -23,6 +23,7 @@
     "api:reload": "pm2 reload apiserver",
     "api:stop": "pm2 stop apiserver",
     "native:prepare": "node scripts/prepare-dist.mjs",
+    "extension:build": "node extension/build.mjs",
     "native:dev": "tauri dev",
     "native:build": "tauri build"
   },

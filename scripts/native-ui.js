@@ -93,6 +93,10 @@
 		return window.__PSNATIVE__ || {};
 	}
 
+	function isExtension() {
+		return !!nativeInfo().extension;
+	}
+
 	function invoke(cmd, args) {
 		try {
 			var internals = window.__TAURI_INTERNALS__;
@@ -618,6 +622,9 @@
 				return html;
 			});
 		}
+		if (isExtension()) {
+			return extensionFetchPdb(url);
+		}
 		if (typeof fetch === 'function') {
 			return fetch(url).then(function (res) {
 				if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -625,6 +632,34 @@
 			});
 		}
 		return Promise.reject(new Error('No network connection.'));
+	}
+
+	// Browser extension: the Pokédex source does not allow cross-origin reads,
+	// so the isolated bridge script (extension/bridge.js) fetches the page
+	// through the background service worker and posts the text back.
+	function extensionFetchPdb(url) {
+		return new Promise(function (resolve, reject) {
+			var id = 'psn-pdb-' + Date.now() + '-' + Math.random().toString(36).slice(2);
+			var timer = null;
+			function onMessage(ev) {
+				var d = ev.data;
+				if (ev.source !== window || !d || d.source !== 'psn-extension' || d.type !== 'pdb-fetch-result' || d.id !== id) return;
+				window.removeEventListener('message', onMessage);
+				clearTimeout(timer);
+				if (d.ok && typeof d.text === 'string' && d.text) resolve(d.text);
+				else reject(new Error(d.error || 'Empty response from the Pokédex source.'));
+			}
+			timer = setTimeout(function () {
+				window.removeEventListener('message', onMessage);
+				reject(new Error('The Pokédex source took too long to answer.'));
+			}, 20000);
+			window.addEventListener('message', onMessage);
+			try { window.postMessage({ source: 'psn-page', type: 'pdb-fetch', id: id, url: url }, '*'); } catch (e) {
+				window.removeEventListener('message', onMessage);
+				clearTimeout(timer);
+				reject(e);
+			}
+		});
 	}
 
 	function pdbFetch(key, fetcher) {
@@ -2138,6 +2173,7 @@
 
 	function setSettingsCategory(cat) {
 		if (SETTINGS_CATS.indexOf(cat) < 0) cat = 'appearance';
+		if (isExtension() && cat === 'updates') cat = 'about';
 		state.settingsCategory = cat;
 		if (!root) return;
 		var items = root.querySelectorAll('[data-psn-settings-cat]');
@@ -2212,7 +2248,7 @@
 			var info = nativeInfo();
 			var rows = [
 				['Version', 'v' + currentVersion()],
-				['Mode', info.portable ? 'Portable (settings saved next to the exe)' : 'Installed (settings in AppData)'],
+				['Mode', info.extension ? 'Browser extension (settings saved in this browser)' : info.portable ? 'Portable (settings saved next to the exe)' : 'Installed (settings in AppData)'],
 				['Platform', info.platform || 'web'],
 				['Licence', 'AGPL-3.0'],
 				['Source code', 'Open repository', 'url', 'https://github.com/doomAWL2/PokemonShowdownNative'],
