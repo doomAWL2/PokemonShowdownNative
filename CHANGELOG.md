@@ -2,6 +2,16 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [0.5.3] - 2026-12-23
+
+### Changed
+- **Updates run in the background.** **Update now** (and **Install this version** in Settings → Updates) streams the Windows setup in the background, shows a download bar at the bottom of the app with the progress (percent, downloaded size and total size), runs the setup silently with no installer windows or Next clicks, then closes and starts the updated app by itself. If Windows asks for admin rights (UAC), choose **Yes**.
+- **Update log after the restart.** When the updated app opens, it shows the change log of the new version (old version → new version, release date, release notes) with a **Close** button. The Escape key and a click outside the window close it too.
+- The installer is started with `/S /NS /R`: silent, shortcuts stay as they are, and the app starts again when the install finishes. The release info is saved in `pending-update.json` and read once by the new version.
+- New Rust commands `update_status` (download progress for the bar) and `pending_update` (change log of the last update). `install_release` now streams the download and reports progress while it runs.
+- Settings → Updates hint text now describes the new update flow.
+- Version bumped to `0.5.3` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.lock`.
+
 ## [0.5.2] - 2026-12-23
 
 ### Removed

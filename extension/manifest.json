@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pokémon Showdown! Native",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "description": "The Pokémon Showdown! Native look and tools in Chrome: sidebar, Home, Pokédex, type chart, hover stats and battle layout.",
   "minimum_chrome_version": "111",
   "icons": {

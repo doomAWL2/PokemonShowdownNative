@@ -73,6 +73,7 @@
 		busyTag: null,
 		installStatus: null,
 		popupRelease: null,
+		updatedLogOpen: false,
 	};
 
 	/* ------------------------------------------------------------------ */
@@ -1375,7 +1376,7 @@
 									'<div class="psn-update-status" id="psn-install-status" hidden></div>' +
 									'<section class="psn-updates-history">' +
 										'<h3 class="psn-h3">Version history — install any release</h3>' +
-										'<p class="psn-muted psn-history-hint">Prefer an older release, or want to reinstall the current one? Pick a version below. Installing downloads the Windows installer and starts it.</p>' +
+										'<p class="psn-muted psn-history-hint">Prefer an older release, or want to reinstall the current one? Pick a version below. Installing downloads the update in the background, installs it, restarts the app, and shows what changed.</p>' +
 										'<div id="psn-release-list" class="psn-release-list"></div>' +
 									'</section>' +
 								'</section>' +
@@ -1708,6 +1709,10 @@
 
 	document.addEventListener('keydown', function (ev) {
 		if (ev.key === 'Escape') {
+			if (updatedPopup && !updatedPopup.hasAttribute('hidden')) {
+				closeUpdatedPopup();
+				return;
+			}
 			if (updatePopup && !updatePopup.hasAttribute('hidden')) {
 				denyUpdate();
 				return;
@@ -2288,6 +2293,90 @@
 		el.textContent = text;
 	}
 
+	function formatSize(bytes) {
+		var n = Number(bytes) || 0;
+		if (n <= 0) return '';
+		if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
+		if (n >= 1024) return Math.round(n / 1024) + ' KB';
+		return n + ' B';
+	}
+
+	var updateBar = null;
+
+	function ensureUpdateBar() {
+		if (updateBar) return updateBar;
+		updateBar = document.createElement('div');
+		updateBar.id = 'psn-update-bar';
+		updateBar.className = 'psn-update-bar';
+		updateBar.setAttribute('role', 'status');
+		updateBar.setAttribute('aria-live', 'polite');
+		updateBar.setAttribute('hidden', '');
+		updateBar.innerHTML =
+			'<div class="psn-update-bar-head">' +
+				'<span class="psn-update-bar-title" id="psn-update-bar-title">Updating</span>' +
+				'<span class="psn-update-bar-text" id="psn-update-bar-text"></span>' +
+				'<button type="button" class="psn-update-bar-close" id="psn-update-bar-close" aria-label="Close" hidden>×</button>' +
+			'</div>' +
+			'<div class="psn-update-bar-track"><div class="psn-update-bar-fill" id="psn-update-bar-fill"></div></div>';
+		document.body.appendChild(updateBar);
+		var close = updateBar.querySelector('#psn-update-bar-close');
+		close.addEventListener('click', function () {
+			hideUpdateBar();
+		});
+		return updateBar;
+	}
+
+	function hideUpdateBar() {
+		if (!updateBar) return;
+		updateBar.setAttribute('hidden', '');
+		updateBar.classList.remove('is-error', 'is-indeterminate');
+	}
+
+	function updateUpdateBar(progress) {
+		progress = progress || {};
+		var phase = String(progress.phase || 'idle');
+		var bar = ensureUpdateBar();
+		if (phase === 'idle') {
+			hideUpdateBar();
+			return;
+		}
+		var tag = progress.tag || state.busyTag || '';
+		var titleEl = bar.querySelector('#psn-update-bar-title');
+		var textEl = bar.querySelector('#psn-update-bar-text');
+		var fill = bar.querySelector('#psn-update-bar-fill');
+		var close = bar.querySelector('#psn-update-bar-close');
+		var downloaded = Number(progress.downloaded) || 0;
+		var total = Number(progress.total) || 0;
+		bar.removeAttribute('hidden');
+		bar.classList.toggle('is-error', phase === 'error');
+		close.hidden = phase !== 'error';
+		if (phase === 'error') {
+			titleEl.textContent = 'Update failed';
+			textEl.textContent = progress.message || 'Could not install the update.';
+			bar.classList.remove('is-indeterminate');
+			fill.style.width = '100%';
+			return;
+		}
+		titleEl.textContent = tag ? ('Updating to ' + tag) : 'Updating';
+		if (phase === 'installing') {
+			bar.classList.remove('is-indeterminate');
+			fill.style.width = '100%';
+			textEl.textContent = progress.message || 'Installing update… The app will close and reopen.';
+			return;
+		}
+		if (total > 0) {
+			var pct = Math.max(0, Math.min(100, Math.round(downloaded / total * 100)));
+			bar.classList.remove('is-indeterminate');
+			fill.style.width = pct + '%';
+			textEl.textContent = 'Downloading update… ' + pct + '%' +
+				(downloaded > 0 ? ' (' + formatSize(downloaded) + ' of ' + formatSize(total) + ')' : '');
+		} else {
+			bar.classList.add('is-indeterminate');
+			fill.style.width = '';
+			textEl.textContent = 'Downloading update…' + (downloaded > 0 ? ' ' + formatSize(downloaded) : '');
+		}
+	}
+
 	function installRelease(tag, opts) {
 		opts = opts || {};
 		if (!tag || state.busyTag) return Promise.resolve();
@@ -2297,30 +2386,68 @@
 			return Promise.resolve();
 		}
 		state.busyTag = tag;
-		state.installStatus = { text: 'Downloading the installer and starting it. This can take up to a minute…', kind: 'busy' };
+		state.installStatus = { text: 'Starting the update…', kind: 'busy' };
 		if (opts.acceptBtn) {
 			opts.acceptBtn.disabled = true;
-			opts.acceptBtn.textContent = 'Downloading…';
+			opts.acceptBtn.textContent = 'Updating…';
 		}
+		if (opts.hidePopup) hideUpdatePopup();
 		setStatus(statusEl, state.installStatus.text, 'busy');
 		if (root) renderUpdates();
 		updateDockBadge();
-		return invokeRaw('install_release', { tag: tag }).then(function (msg) {
+		updateUpdateBar({ phase: 'downloading', tag: tag, downloaded: 0, total: 0 });
+
+		var pollStopped = false;
+		var poll = setInterval(function () {
+			if (pollStopped) return;
+			invokeRaw('update_status').then(function (progress) {
+				if (pollStopped || !progress) return;
+				if (progress.tag && progress.tag !== tag) return;
+				if (progress.phase === 'idle') return;
+				updateUpdateBar(progress);
+			}).catch(function () {});
+		}, 250);
+
+		function stopPoll() {
+			pollStopped = true;
+			clearInterval(poll);
+		}
+
+		function fail(text) {
+			stopPoll();
 			state.busyTag = null;
-			var text = (typeof msg === 'string' && msg) ? msg : ('Installer for ' + tag + ' started. The app will close.');
-			state.installStatus = { text: text, kind: 'ok' };
-			setStatus(statusEl, text, 'ok');
-			if (opts.acceptBtn) { opts.acceptBtn.disabled = false; opts.acceptBtn.textContent = 'Update now'; }
-			if (root) renderUpdates();
-			updateDockBadge();
-		}).catch(function (err) {
-			state.busyTag = null;
-			var text = errorText(err, 'Could not start the installer.');
 			state.installStatus = { text: text, kind: 'error' };
 			setStatus(statusEl, text, 'error');
-			if (opts.acceptBtn) { opts.acceptBtn.disabled = false; opts.acceptBtn.textContent = 'Update now'; }
+			if (opts.acceptBtn) {
+				opts.acceptBtn.disabled = false;
+				opts.acceptBtn.textContent = 'Update now';
+			}
 			if (root) renderUpdates();
 			updateDockBadge();
+			updateUpdateBar({ phase: 'error', tag: tag, message: text });
+		}
+
+		return invokeRaw('install_release', { tag: tag }).then(function (msg) {
+			var text = (typeof msg === 'string' && msg) ? msg : ('Installing ' + tag + '. The app will close and reopen.');
+			state.installStatus = { text: text, kind: 'busy' };
+			setStatus(statusEl, text, 'busy');
+			if (root) renderUpdates();
+			invokeRaw('update_status').then(function (progress) {
+				if (!pollStopped && progress && progress.phase !== 'error') updateUpdateBar(progress);
+			}).catch(function () {});
+			// On Windows the app exits when the installer starts. If it is still
+			// open after a while, reset the controls so the user can try again.
+			setTimeout(function () {
+				if (pollStopped) return;
+				stopPoll();
+				state.busyTag = null;
+				state.installStatus = { text: text, kind: 'ok' };
+				hideUpdateBar();
+				if (root) renderUpdates();
+				updateDockBadge();
+			}, 12000);
+		}).catch(function (err) {
+			fail(errorText(err, 'Could not install the update.'));
 		});
 	}
 
@@ -2340,7 +2467,7 @@
 		var actions = '';
 		if (exe) {
 			actions += '<button type="button" class="psn-btn' + (isCurrent ? '' : ' psn-btn-primary') + '" data-psn-install="' + esc(r.tag) + '"' + (disabled ? ' disabled' : '') + '>' +
-				(busy ? '<span class="psn-spinner"></span>Downloading…' : (isCurrent ? 'Reinstall current version' : 'Install this version')) + '</button>';
+				(busy ? '<span class="psn-spinner"></span>Updating…' : (isCurrent ? 'Reinstall current version' : 'Install this version')) + '</button>';
 		}
 		if (zip) {
 			actions += '<button type="button" class="psn-btn" data-psn-release-action="zip" data-psn-release-tag="' + esc(r.tag) + '">Portable zip</button>';
@@ -2427,7 +2554,7 @@
 					'<div class="psn-release-notes">' + esc(excerpt(rel.body, 380, 5) || 'No release notes.') + '</div>' +
 					'<div class="psn-actions">' +
 						'<button type="button" class="psn-btn psn-btn-primary" data-psn-install="' + esc(rel.tag) + '"' + (state.busyTag ? ' disabled' : '') + '>' +
-							(state.busyTag === rel.tag ? '<span class="psn-spinner"></span>Downloading…' : 'Install update') + '</button>' +
+							(state.busyTag === rel.tag ? '<span class="psn-spinner"></span>Updating…' : 'Install update') + '</button>' +
 						(zip ? '<button type="button" class="psn-btn" data-psn-release-action="zip" data-psn-release-tag="' + esc(rel.tag) + '">Portable zip</button>' : '') +
 						(rel.htmlUrl ? '<button type="button" class="psn-btn" data-psn-release-action="page" data-psn-release-tag="' + esc(rel.tag) + '">Release page</button>' : '') +
 					'</div>';
@@ -2501,6 +2628,7 @@
 					installRelease(state.popupRelease.tag, {
 						statusEl: updatePopup.querySelector('#psn-update-popup-status'),
 						acceptBtn: updatePopup.querySelector('[data-psn-update-accept]'),
+						hidePopup: true,
 					});
 				}
 				return;
@@ -2561,6 +2689,7 @@
 		if (!state.updateRelease) return;
 		if (s.dismissedVersion === state.updateRelease.tag) return;
 		if (state.open) return;
+		if (state.updatedLogOpen) return;
 		state.updatePopupShown = true;
 		showUpdatePopup(state.updateRelease);
 	}
@@ -2581,6 +2710,78 @@
 			if (opts.popup) maybeShowStartupUpdatePopup();
 			return state.updateRelease || null;
 		});
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Update log after an update restarts the app                         */
+	/* ------------------------------------------------------------------ */
+
+	var updatedPopup = null;
+
+	function ensureUpdatedPopup() {
+		if (updatedPopup) return updatedPopup;
+		updatedPopup = document.createElement('div');
+		updatedPopup.id = 'psn-updated-popup';
+		updatedPopup.className = 'psn-update-popup';
+		updatedPopup.setAttribute('hidden', '');
+		updatedPopup.innerHTML =
+			'<div class="psn-update-backdrop" data-psn-updated-close></div>' +
+			'<section class="psn-update-dialog" role="dialog" aria-modal="true" aria-labelledby="psn-updated-title" tabindex="-1">' +
+				'<div class="psn-update-stripe"></div>' +
+				'<div class="psn-update-kicker"><span class="psn-update-kicker-dot"></span>Update installed</div>' +
+				'<h2 class="psn-update-title" id="psn-updated-title">Updated</h2>' +
+				'<div class="psn-update-versions" id="psn-updated-versions"></div>' +
+				'<div class="psn-update-notes psn-updated-notes" id="psn-updated-notes"></div>' +
+				'<div class="psn-update-actions">' +
+					'<button type="button" class="psn-btn psn-btn-primary" data-psn-updated-close>Close</button>' +
+				'</div>' +
+				'<p class="psn-update-foot">This is what changed in the new version.</p>' +
+			'</section>';
+		document.body.appendChild(updatedPopup);
+		updatedPopup.addEventListener('click', function (ev) {
+			var t = ev.target;
+			if (t && t.closest && t.closest('[data-psn-updated-close]')) closeUpdatedPopup();
+		});
+		return updatedPopup;
+	}
+
+	function showUpdatedPopup(pending) {
+		if (!pending) return;
+		var popup = ensureUpdatedPopup();
+		var tag = pending.tag || ('v' + (pending.version || ''));
+		var version = pending.version || tag.replace(/^v/i, '');
+		popup.querySelector('#psn-updated-title').textContent = 'Pokémon Showdown! Native ' + tag;
+		var versions = '';
+		if (pending.fromVersion && pending.fromVersion !== version) {
+			versions += '<span class="psn-update-ver psn-ver-old">v' + esc(pending.fromVersion) + '</span>' +
+				'<span class="psn-update-arrow" aria-hidden="true">→</span>';
+		}
+		versions += '<span class="psn-update-ver psn-ver-new">' + esc(tag) + '</span>' +
+			(formatDate(pending.publishedAt) ? '<span class="psn-update-date">' + esc(formatDate(pending.publishedAt)) + '</span>' : '');
+		popup.querySelector('#psn-updated-versions').innerHTML = versions;
+		popup.querySelector('#psn-updated-notes').textContent = plainText(pending.body) || 'The app was updated to the latest version.';
+		popup.removeAttribute('hidden');
+		state.updatedLogOpen = true;
+		try { popup.querySelector('.psn-update-dialog').focus({ preventScroll: true }); } catch (e) {}
+	}
+
+	function closeUpdatedPopup() {
+		if (updatedPopup) updatedPopup.setAttribute('hidden', '');
+		if (!state.updatedLogOpen) return;
+		state.updatedLogOpen = false;
+		maybeShowStartupUpdatePopup();
+	}
+
+	function checkInstalledUpdate() {
+		var info = nativeInfo();
+		if (!info.native || !hasNativeBridge()) return;
+		invokeRaw('pending_update').then(function (pending) {
+			if (!pending || !pending.tag) return;
+			var cur = parseSemver(currentVersion());
+			var target = parseSemver(pending.version || pending.tag);
+			if (!cur || !target || compareSemver(cur, target) !== 0) return;
+			showUpdatedPopup(pending);
+		}).catch(function () {});
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -2994,6 +3195,9 @@
 
 	// Apply saved native settings (zoom, motion, compact chat) right away.
 	applyNativeSettings();
+
+	// Show the change log of the version that the last update installed (native app only).
+	setTimeout(checkInstalledUpdate, 600);
 
 	// Check GitHub for a new release shortly after startup (native app only).
 	setTimeout(startupUpdateCheck, 2500);

@@ -2016,6 +2016,136 @@ body.dark .psn-type-cell.psn-cell-resist {
 	margin-top: 12px;
 }
 
+/* Update download bar and update log */
+
+.psn-update-bar {
+	position: fixed;
+	left: 50%;
+	bottom: 18px;
+	z-index: 210;
+	width: min(560px, calc(100vw - 24px));
+	transform: translateX(-50%);
+	padding: 12px 14px;
+	background: var(--psn-panel);
+	border: 1px solid var(--psn-line-strong);
+	border-left: 3px solid var(--psn-accent);
+	box-shadow: var(--psn-shadow);
+	font-family: var(--psn-font);
+	color: var(--psn-ink);
+	-webkit-font-smoothing: antialiased;
+	animation: psn-rise 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.psn-update-bar[hidden] {
+	display: none;
+}
+
+.psn-update-bar.is-error {
+	border-left-color: var(--psn-bad);
+}
+
+.psn-update-bar-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-height: 18px;
+}
+
+.psn-update-bar-title {
+	flex: 0 0 auto;
+	font-size: 10px;
+	font-weight: 700;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--psn-accent-2);
+}
+
+.psn-update-bar-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--psn-ink-2);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.psn-update-bar.is-error .psn-update-bar-text {
+	color: var(--psn-bad);
+	white-space: normal;
+	overflow: visible;
+	text-overflow: clip;
+}
+
+.psn-update-bar-close {
+	flex: 0 0 auto;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	margin: -4px -4px -4px 2px;
+	border: 0;
+	background: transparent;
+	color: var(--psn-muted);
+	font-size: 16px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.psn-update-bar-close[hidden] {
+	display: none;
+}
+
+.psn-update-bar-close:hover {
+	color: var(--psn-ink);
+}
+
+.psn-update-bar-track {
+	position: relative;
+	height: 6px;
+	margin-top: 9px;
+	overflow: hidden;
+	background: var(--psn-panel-2);
+	border: 1px solid var(--psn-line);
+}
+
+.psn-update-bar-fill {
+	height: 100%;
+	width: 0;
+	background: linear-gradient(90deg, var(--psn-accent), var(--psn-accent-2));
+	transition: width 180ms linear;
+}
+
+.psn-update-bar.is-error .psn-update-bar-fill {
+	background: var(--psn-bad);
+}
+
+.psn-update-bar.is-indeterminate .psn-update-bar-fill {
+	width: 35%;
+	animation: psn-update-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes psn-update-slide {
+	0% { transform: translateX(-110%); }
+	100% { transform: translateX(300%); }
+}
+
+body.psn-reduce-motion .psn-update-bar,
+body.psn-reduce-motion .psn-update-bar-fill {
+	animation: none;
+	transition: none;
+}
+
+#psn-updated-popup {
+	z-index: 211;
+}
+
+.psn-updated-notes {
+	max-height: min(46vh, 320px);
+}
+
 /* ------------------------------------------------------------------ */
 /* Header quick dock                                                   */
 /* ------------------------------------------------------------------ */
