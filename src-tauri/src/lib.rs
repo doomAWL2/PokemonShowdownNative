@@ -16,10 +16,7 @@ use std::{
     path::PathBuf,
     sync::Arc,
 };
-use tauri::{
-    menu::{CheckMenuItem, Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder},
-    AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder, Wry,
-};
+use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_opener::OpenerExt;
 
 const MAIN_WINDOW: &str = "main";
@@ -28,7 +25,6 @@ const COOKIES_FILE: &str = "login-cookies.json";
 /// Marker file: if it sits next to the exe, the app runs in portable mode and
 /// keeps its settings beside the exe instead of in %APPDATA%.
 const PORTABLE_MARKER: &str = "portable";
-const REPO_URL: &str = "https://github.com/doomAWL2/PokemonShowdownNative";
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -152,12 +148,6 @@ impl RawRelease {
     }
 }
 
-/// Menu handles that need to be updated when the theme changes.
-struct ThemeMenu {
-    dark: CheckMenuItem<Wry>,
-    light: CheckMenuItem<Wry>,
-}
-
 /// Persistent HTTP client for the Showdown login server.
 ///
 /// The website keeps its login session in cookies on the play.pokemonshowdown.com
@@ -277,10 +267,6 @@ fn apply_theme(app: &AppHandle, theme: Theme) -> Result<(), String> {
     settings.theme = theme;
     save_settings(app, &settings)?;
 
-    if let Some(menu) = app.try_state::<ThemeMenu>() {
-        let _ = menu.dark.set_checked(theme == Theme::Dark);
-        let _ = menu.light.set_checked(theme == Theme::Light);
-    }
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         // The client keeps its own theme preference and applies it to the page.
         let script = format!(
@@ -290,112 +276,6 @@ fn apply_theme(app: &AppHandle, theme: Theme) -> Result<(), String> {
         window.eval(&script).map_err(|e| e.to_string())?;
     }
     Ok(())
-}
-
-/// Runs a snippet of JavaScript in the client, such as opening a room.
-fn client_eval(app: &AppHandle, script: &str) {
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-        let _ = window.eval(script);
-    }
-}
-
-fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let settings = load_settings(app);
-
-    let dark = CheckMenuItem::with_id(
-        app,
-        "theme-dark",
-        "Dark mode",
-        true,
-        settings.theme == Theme::Dark,
-        None::<&str>,
-    )?;
-    let light = CheckMenuItem::with_id(
-        app,
-        "theme-light",
-        "Light mode",
-        true,
-        settings.theme == Theme::Light,
-        None::<&str>,
-    )?;
-    app.manage(ThemeMenu {
-        dark: dark.clone(),
-        light: light.clone(),
-    });
-
-    let view = SubmenuBuilder::new(app, "View")
-        .item(&dark)
-        .item(&light)
-        .separator()
-        .item(
-            &MenuItemBuilder::with_id("zoom-in", "Zoom in")
-                .accelerator("CmdOrCtrl+=")
-                .build(app)?,
-        )
-        .item(
-            &MenuItemBuilder::with_id("zoom-out", "Zoom out")
-                .accelerator("CmdOrCtrl+-")
-                .build(app)?,
-        )
-        .item(
-            &MenuItemBuilder::with_id("zoom-reset", "Actual size")
-                .accelerator("CmdOrCtrl+0")
-                .build(app)?,
-        )
-        .separator()
-        .fullscreen()
-        .build()?;
-
-    let go = SubmenuBuilder::new(app, "Go")
-        .item(
-            &MenuItemBuilder::with_id("go-teambuilder", "Teambuilder")
-                .accelerator("CmdOrCtrl+T")
-                .build(app)?,
-        )
-        .separator()
-        .item(
-            &MenuItemBuilder::with_id("open-dex", "Pokédex")
-                .accelerator("CmdOrCtrl+Shift+D")
-                .build(app)?,
-        )
-        .item(
-            &MenuItemBuilder::with_id("open-types", "Type chart")
-                .accelerator("CmdOrCtrl+Shift+Y")
-                .build(app)?,
-        )
-        .separator()
-        .item(&MenuItemBuilder::with_id("go-ladder", "Ladder").build(app)?)
-        .item(&MenuItemBuilder::with_id("go-volume", "Music & sound").build(app)?)
-        .separator()
-        .item(&MenuItemBuilder::with_id("go-home", "Main menu").build(app)?)
-        .build()?;
-
-    let file = SubmenuBuilder::new(app, "File")
-        .item(
-            &MenuItemBuilder::with_id("reload", "Reload")
-                .accelerator("CmdOrCtrl+R")
-                .build(app)?,
-        )
-        .item(
-            &MenuItemBuilder::with_id("open-settings", "Settings")
-                .accelerator("CmdOrCtrl+,")
-                .build(app)?,
-        )
-        .separator()
-        .quit()
-        .build()?;
-
-    let help = SubmenuBuilder::new(app, "Help")
-        .item(&MenuItemBuilder::with_id("check-updates", "Check for updates").build(app)?)
-        .separator()
-        .item(&MenuItemBuilder::with_id("help-changelog", "Changelog").build(app)?)
-        .item(&MenuItemBuilder::with_id("help-source", "Source code (AGPL-3.0)").build(app)?)
-        .item(&MenuItemBuilder::with_id("help-showdown", "Pokémon Showdown website").build(app)?)
-        .build()?;
-
-    MenuBuilder::new(app)
-        .items(&[&file, &view, &go, &help])
-        .build()
 }
 
 fn open_external(app: &AppHandle, url: &str) {
@@ -416,14 +296,7 @@ fn get_native_settings(app: AppHandle) -> Settings {
 fn save_native_settings(app: AppHandle, settings: Settings) -> Result<Settings, String> {
     let mut next = settings;
     next.ui_zoom = next.ui_zoom.clamp(70, 160);
-    let old_theme = load_settings(&app).theme;
     save_settings(&app, &next)?;
-    if old_theme != next.theme {
-        if let Some(menu) = app.try_state::<ThemeMenu>() {
-            let _ = menu.dark.set_checked(next.theme == Theme::Dark);
-            let _ = menu.light.set_checked(next.theme == Theme::Light);
-        }
-    }
     Ok(next)
 }
 
@@ -541,6 +414,45 @@ async fn install_release(
     }
 }
 
+/// Fetches a Pokédex page from Pokémon Database or the Showdown dex. The web
+/// client cannot call these hosts directly (CORS), so the shell fetches the
+/// page and the Pokédex overlay parses the HTML.
+#[tauri::command]
+async fn pokedex_fetch(url: String, state: State<'_, LoginProxyState>) -> Result<String, String> {
+    if !url.starts_with("https://pokemondb.net/pokedex/")
+        && !url.starts_with("https://dex.pokemonshowdown.com/")
+    {
+        return Err("URL is not allowed".into());
+    }
+    let response = state
+        .client
+        .get(&url)
+        .header(
+            "User-Agent",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+        )
+        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        .timeout(std::time::Duration::from_secs(20))
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach the Pokédex source: {e}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("Pokédex source returned {status}"));
+    }
+    response.text().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn toggle_fullscreen(app: AppHandle) -> Result<bool, String> {
+    let window = app
+        .get_webview_window(MAIN_WINDOW)
+        .ok_or_else(|| "main window not found".to_string())?;
+    let next = !window.is_fullscreen().map_err(|e| e.to_string())?;
+    window.set_fullscreen(next).map_err(|e| e.to_string())?;
+    Ok(next)
+}
+
 #[tauri::command]
 fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     if !url.starts_with("https://github.com/doomAWL2/PokemonShowdownNative")
@@ -614,49 +526,13 @@ pub fn run() {
             save_native_settings,
             check_updates,
             install_release,
-            open_url
+            open_url,
+            pokedex_fetch,
+            toggle_fullscreen
         ])
-        .menu(build_menu)
-        .on_menu_event(|app, event| {
-            let id = event.id().as_ref().to_string();
-            match id.as_str() {
-                "theme-dark" => {
-                    let _ = apply_theme(app, Theme::Dark);
-                }
-                "theme-light" => {
-                    let _ = apply_theme(app, Theme::Light);
-                }
-                "zoom-in" | "zoom-out" | "zoom-reset" => {
-                    // Zoom is applied in the page; each step is 10%.
-                    let script = match id.as_str() {
-                        "zoom-in" => "document.body.style.zoom = String(Math.min(2, (parseFloat(document.body.style.zoom || 1) + 0.1).toFixed(2)));",
-                        "zoom-out" => "document.body.style.zoom = String(Math.max(0.5, parseFloat(document.body.style.zoom || 1) - 0.1).toFixed(2));",
-                        _ => "document.body.style.zoom = '1';",
-                    };
-                    client_eval(app, script);
-                }
-                "reload" => {
-                    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                        let _ = window.eval("location.reload();");
-                    }
-                }
-                "go-teambuilder" => client_eval(app, "PS.join('teambuilder');"),
-                "go-ladder" => client_eval(app, "PS.join('ladder');"),
-                "go-volume" => client_eval(app, "PS.join('volume');"),
-                "go-home" => client_eval(app, "PS.join('');"),
-                "open-dex" => client_eval(app, "window.PSNativeUI && window.PSNativeUI.openDex();"),
-                "open-types" => client_eval(app, "window.PSNativeUI && window.PSNativeUI.openTypes();"),
-                "open-settings" => client_eval(app, "window.PSNativeUI && window.PSNativeUI.openSettings();"),
-                "check-updates" => client_eval(app, "window.PSNativeUI && window.PSNativeUI.openSettings('updates');"),
-                "help-changelog" => open_external(app, concat!("https://github.com/doomAWL2/PokemonShowdownNative", "/blob/main/CHANGELOG.md")),
-                "help-source" => open_external(app, REPO_URL),
-                "help-showdown" => open_external(app, "https://pokemonshowdown.com"),
-                _ => {}
-            }
-        })
         .setup(|app| {
-            let login_state = LoginProxyState::new(app.handle())
-                .map_err(|e| std::io::Error::other(e))?;
+            let login_state =
+                LoginProxyState::new(app.handle()).map_err(|e| std::io::Error::other(e))?;
             app.manage(login_state);
 
             let settings = load_settings(app.handle());

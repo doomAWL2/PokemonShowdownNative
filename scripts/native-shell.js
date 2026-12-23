@@ -108,11 +108,53 @@
 	}
 
 	/* ---------------------------------------------------------------- */
+	/* Keyboard shortcuts (the native menu bar is gone)                 */
+	/* ---------------------------------------------------------------- */
+
+	function setZoom(step) {
+		var current = parseFloat(document.body.style.zoom || '1');
+		if (!isFinite(current)) current = 1;
+		var next = step === 0 ? 1 : Math.max(0.5, Math.min(2, current + step));
+		document.body.style.zoom = next === 1 ? '' : String(Math.round(next * 100) / 100);
+	}
+
+	function onKeyDown(ev) {
+		if (!ev || ev.isComposing) return;
+		var key = ev.key;
+		if (key === 'F11') {
+			ev.preventDefault();
+			if (window.PSNativeUI && typeof window.PSNativeUI.toggleFullscreen === 'function') {
+				window.PSNativeUI.toggleFullscreen();
+			} else if (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke) {
+				window.__TAURI_INTERNALS__.invoke('toggle_fullscreen').catch(function () {});
+			}
+			return;
+		}
+		if (key === 'F5' || ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && (key === 'r' || key === 'R'))) {
+			ev.preventDefault();
+			window.location.reload();
+			return;
+		}
+		if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+		if (key === '=' || key === '+' || key === 'NumpadAdd') {
+			ev.preventDefault();
+			setZoom(0.1);
+		} else if (key === '-' || key === '_' || key === 'NumpadSubtract') {
+			ev.preventDefault();
+			setZoom(-0.1);
+		} else if (key === '0' || key === 'Numpad0') {
+			ev.preventDefault();
+			setZoom(0);
+		}
+	}
+
+	/* ---------------------------------------------------------------- */
 	/* Boot                                                             */
 	/* ---------------------------------------------------------------- */
 
 	function start() {
 		forceVerticalLayout();
+		document.addEventListener('keydown', onKeyDown, true);
 
 		var attempts = 0;
 		var wait = setInterval(function () {

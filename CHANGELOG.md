@@ -2,6 +2,24 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-23
+
+### Added
+- Pokédex data overhaul from Pokémon Database and Pokémon Showdown:
+  - General info from Pokémon Database: species category, latest Pokédex entries with game labels, EV yield, catch rate, base friendship, growth rate, egg cycles and gender.
+  - Moves learned per generation from Pokémon Database (`/pokedex/<name>/moves/<gen>`), grouped into Level up, TM/HM, Egg moves, Tutor and Other, with type, category, power, accuracy, PP and the Showdown move description. Falls back to the bundled Showdown learnsets when Pokémon Database is unavailable.
+  - Ability descriptions from Pokémon Showdown text data (per-generation where available); Gen 1 shows that abilities did not exist.
+  - Generation selector in the Pokédex that follows the battle format selected on Home by default (for example `[Gen 9] Ubers` or `[Gen 1] OU`) or can be set to Gen 1–9 manually. The selected format and the species tier are shown, with a note for Ubers-like formats.
+  - Gen-aware type matchups (no Dark/Steel in Gen 1, no Fairy before Gen 6, Steel resists Dark/Ghost in Gen 2–5, Gen 1 Bug/Poison/Ghost quirks). The Type chart overlay has the same generation selector.
+  - Sprites from Pokémon Database (static Home sprites and Scarlet/Violet list icons) with animated Showdown sprites for every species and form; an Animated/Static toggle in the detail view.
+- In-app **Fullscreen** button in the Tools dock (`toggle_fullscreen` command), plus F11, Ctrl + / Ctrl − / Ctrl 0 zoom and F5 / Ctrl R reload shortcuts.
+- Rust command `pokedex_fetch` to fetch allowed Pokémon Database / Showdown dex pages for the Pokédex overlay (CORS-free).
+- `scripts/prepare-dist.mjs` now writes `data/native-abilities.js` and `data/native-moves.js` with ability and move descriptions from the Showdown server text data.
+
+### Changed
+- Removed the native menu bar (File, View, Go, Help) and all menu code from the Rust shell, including menu theme check items and menu handling.
+- Version bumped to `0.4.0` in `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
+
 ## [0.3.0] - 2026-12-23
 
 ### Added

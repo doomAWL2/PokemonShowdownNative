@@ -15,24 +15,25 @@ Requires Microsoft Edge WebView2, which is included in Windows 10 and 11. The in
 
 See [CHANGELOG.md](CHANGELOG.md) for every change, and the release notes for a short summary of each release.
 
-## Features (v0.3.0)
+## Features (v0.4.0)
 
 - **Update popup and version switcher.** The app checks GitHub for a newer release at start and offers **Update now** or **Not now**. Settings → Updates keeps the available update and lists every release, so you can install an older or newer version.
 - **Online and login.** Connects directly to the Showdown game server and sends login server queries through a Rust proxy with saved cookies, so login works from the app.
-- **New layout.** Left app sidebar, Home dashboard with Quick Battle hero and action tiles, battle command deck, modern chat feed and composer, and a clean geometric background. Sharp dark and light themes. Switch theme from **View**, Settings, or the client's Options. The choice is saved.
+- **New layout.** Left app sidebar, Home dashboard with Quick Battle hero and action tiles, battle command deck, modern chat feed and composer, and a clean geometric background. Sharp dark and light themes. Switch theme from Settings or the client's Options. The choice is saved.
 - **Settings with categories.** Appearance (theme, UI zoom, reduce motion, compact chat), Audio (mute, music, effects, notifications), Battle (hover stats, battle bar), Chat, Updates and About.
-- **Pokédex popup.** Search species, view sprites, types, base stats, abilities, evolution chain and type matchups.
-- **Type chart.** Built-in 18×18 attacking/defending type chart.
+- **Pokédex popup (v0.4.0).** Pokémon Database general info (species category, Pokédex entries, training and breeding data) and moves learned per generation (Level up, TM/HM, Egg, Tutor, Other), Showdown ability descriptions and move descriptions, gen-aware type matchups, format/tier info that follows the battle format selected on Home (including Ubers), Pokémon Database sprites and animated sprites for every species and form, and a Generation selector (Gen 1–9 or battle select).
+- **Type chart.** Built-in 18×18 attacking/defending type chart with a Generation selector (Gen 1–9) so older-generation rules apply.
+- **Fullscreen and shortcuts.** In-app **Fullscreen** button in the Tools dock, F11 to toggle fullscreen, Ctrl + / Ctrl − / Ctrl 0 to zoom and F5 / Ctrl R to reload. The native menu bar was removed in v0.4.0.
 - **Resizable battle bar.** Drag the handle above the move and switch buttons; the height is remembered.
 - **Hover stats.** Hover a Pokémon in a battle to see types, abilities and base stats.
 - **Everything the official client does:** chat rooms, battles, teambuilder, ladder, tournaments, replays, and the client's own sound panel and type chart.
-- **Native menu:** Teambuilder, Pokédex, Type chart, Ladder, Music & sound, Settings, theme switch, zoom, reload, Changelog, source code and website links.
+- **Tools dock:** Pokédex, Type chart, Settings and Fullscreen in the sidebar; teambuilder, ladder, music and sound stay reachable from the client's own navigation.
 
 ### Known limits
 
 - The Windows build is compiled in GitHub Actions; this release was built and checked on Linux only. Live login and battles were checked against the live server in a browser with the native flag, but not inside the packaged Windows app.
 - The icon is based on a 32×32 source, so it looks soft at large sizes.
-- Sprites and animated sprite data load from the live Showdown servers at runtime, so the app needs internet access.
+- Sprites and animated sprite data load from Pokémon Database and the live Showdown servers at runtime, so the app needs internet access. Pokédex data is cached locally after the first view; if Pokémon Database cannot be reached, moves fall back to the bundled Showdown learnsets.
 
 ## Building
 
@@ -62,9 +63,9 @@ Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml` on Windows. 
 | Path | What it is |
 | --- | --- |
 | `play.pokemonshowdown.com/` | The Showdown client (upstream source, plus `style/native-theme.css`) |
-| `src-tauri/` | The Rust shell: window, menu, saved settings, login proxy, installer config |
+| `src-tauri/` | The Rust shell: window, fullscreen, saved settings, login proxy, update helper, Pokédex fetch, installer config |
 | `src-tauri/nsis/hooks.nsh` | Installer page with the desktop-shortcut and theme choices |
-| `scripts/` | `prepare-dist.mjs` (writes the entry page), `native-shell.js`/`native-shell.css` (layout shell and Home dashboard), `native-ui.js`/`native-ui.css` (Pokédex, type chart, settings, updates, hover stats, battle bar), and `native-bootstrap.js` (theme sync) |
+| `scripts/` | `prepare-dist.mjs` (writes the entry page), `native-shell.js`/`native-shell.css` (layout shell and Home dashboard), `native-ui.js`/`native-ui.css` (Pokédex, type chart, settings, updates, hover stats, battle bar, fullscreen toggle), and `native-bootstrap.js` (theme sync) |
 | `CHANGELOG.md` | Full change log for every release |
 | `.github/workflows/release.yml` | Windows build and release |
 

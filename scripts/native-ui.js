@@ -37,6 +37,22 @@
 		tab: 'dex',
 		dexQuery: '',
 		dexSelected: null,
+		dexGen: 'auto',
+		typeGen: 'auto',
+		pdbSlugMap: null,
+		pdbSlugPromise: null,
+		pdbSlugWarming: false,
+		dexInfo: null,
+		dexInfoKey: null,
+		dexInfoError: null,
+		dexMoves: null,
+		dexMovesKey: null,
+		dexMovesLoading: false,
+		dexMovesError: null,
+		dexMoveTab: 'levelup',
+		dexOpenMove: null,
+		dexSpriteAnimated: true,
+		learnsetsPromise: null,
 		typeFocus: null,
 		hoverEl: null,
 		hoverTimer: null,
@@ -436,20 +452,30 @@
 			'<div class="psn-stat-total"><span>Base stat total</span><b>' + total + '</b></div>';
 	}
 
-	function abilityList(species) {
+	function abilityList(species, gen) {
 		var out = [];
 		var abilities = species.abilities || {};
 		var labels = { '0': 'Ability', '1': 'Ability', H: 'Hidden ability', S: 'Special ability' };
+		var genNum = Math.max(1, Math.min(9, parseInt(gen, 10) || 9));
+		var textData = window.BattleAbilitiesText || {};
 		for (var key in abilities) {
 			if (!Object.prototype.hasOwnProperty.call(abilities, key)) continue;
 			var name = abilities[key];
 			if (!name) continue;
-			var info = (window.BattleAbilities || {})[toId(name)] || {};
+			var id = toId(name);
+			var info = (window.BattleAbilities || {})[id] || {};
+			var text = textData[id] || {};
+			var desc = '';
+			for (var gg = genNum; gg >= 1; gg--) {
+				var genText = text['gen' + gg];
+				if (genText && (genText.shortDesc || genText.desc)) { desc = genText.shortDesc || genText.desc; break; }
+			}
+			if (!desc) desc = text.shortDesc || text.desc || info.shortDesc || info.desc || '';
 			out.push({
 				key: key,
 				label: labels[key] || (key === 'H' ? 'Hidden ability' : 'Ability'),
 				name: name,
-				desc: info.shortDesc || info.desc || '',
+				desc: desc,
 			});
 		}
 		return out;
@@ -486,33 +512,35 @@
 		return { from: from, into: into, chain: chain };
 	}
 
-	function matchups(species) {
-		var chart = window.BattleTypeChart || {};
+	function matchups(species, gen) {
+		gen = gen || 9;
 		var defTypes = species.types || [];
 		var weak = [], resist = [], immune = [], normal = [];
+		var missingTypes = [];
+		var activeDefTypes = [];
+		for (var md = 0; md < defTypes.length; md++) {
+			if (typeExistsInGen(defTypes[md], gen)) activeDefTypes.push(defTypes[md]);
+			else missingTypes.push(defTypes[md]);
+		}
 		for (var i = 0; i < TYPES.length; i++) {
 			var atk = TYPES[i];
+			if (!typeExistsInGen(atk, gen)) continue;
 			var mult = 1;
 			var immuneHit = false;
-			for (var j = 0; j < defTypes.length; j++) {
-				var row = chart[defTypes[j]];
-				if (!row || !row.damageTaken) continue;
-				var code = row.damageTaken[atk];
+			for (var j = 0; j < activeDefTypes.length; j++) {
+				var code = damageCode(atk, activeDefTypes[j], gen);
 				if (code === 1) mult *= 2;
 				else if (code === 2) mult *= 0.5;
 				else if (code === 3) { immuneHit = true; break; }
 			}
-			if (immuneHit) {
-				immune.push({ type: atk, mult: 0 });
-			} else {
-				if (mult > 1) weak.push({ type: atk, mult: mult });
-				else if (mult < 1) resist.push({ type: atk, mult: mult });
-				else normal.push({ type: atk, mult: mult });
-			}
+			if (immuneHit) immune.push({ type: atk, mult: 0 });
+			else if (mult > 1) weak.push({ type: atk, mult: mult });
+			else if (mult < 1) resist.push({ type: atk, mult: mult });
+			else normal.push({ type: atk, mult: mult });
 		}
 		weak.sort(function (a, b) { return b.mult - a.mult; });
 		resist.sort(function (a, b) { return a.mult - b.mult; });
-		return { weak: weak, resist: resist, immune: immune, normal: normal };
+		return { weak: weak, resist: resist, immune: immune, normal: normal, missingTypes: missingTypes };
 	}
 
 	function multText(mult) {
@@ -532,6 +560,620 @@
 				'<b>' + multText(list[i].mult) + '</b></span>';
 		}
 		return html;
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Pokédex data (Pokémon Database + Showdown)                          */
+	/* ------------------------------------------------------------------ */
+
+	var PDB_LS_PREFIX = 'psn_pdb_v3_';
+	var PDB_LS_INDEX = 'psn_pdb_v3_index';
+	var PDB_MEM = {};
+	var PDB_PENDING = {};
+	var PDB_MAX_ENTRIES = 60;
+	var TYPE_INTRO_GEN = { Dark: 2, Steel: 2, Fairy: 6 };
+	var MOVE_GROUPS = [
+		{ key: 'levelup', label: 'Level up' },
+		{ key: 'tm', label: 'TM / HM' },
+		{ key: 'egg', label: 'Egg moves' },
+		{ key: 'tutor', label: 'Tutor' },
+		{ key: 'other', label: 'Other' },
+	];
+
+	function lsGet(key) {
+		try {
+			var raw = window.localStorage.getItem(key);
+			return raw ? JSON.parse(raw) : null;
+		} catch (e) { return null; }
+	}
+
+	function pdbCacheGet(key) {
+		if (PDB_MEM[key]) return PDB_MEM[key];
+		var value = lsGet(PDB_LS_PREFIX + key);
+		if (value) PDB_MEM[key] = value;
+		return value || null;
+	}
+
+	function pdbCacheSet(key, value) {
+		PDB_MEM[key] = value;
+		try {
+			var idx = lsGet(PDB_LS_INDEX) || [];
+			if (!Array.isArray(idx)) idx = [];
+			idx = idx.filter(function (k) { return k !== key; });
+			idx.push(key);
+			while (idx.length > PDB_MAX_ENTRIES) {
+				var old = idx.shift();
+				delete PDB_MEM[old];
+				window.localStorage.removeItem(PDB_LS_PREFIX + old);
+			}
+			window.localStorage.setItem(PDB_LS_PREFIX + key, JSON.stringify(value));
+			window.localStorage.setItem(PDB_LS_INDEX, JSON.stringify(idx));
+		} catch (e) {}
+	}
+
+	function fetchPdbHtml(url) {
+		if (hasNativeBridge()) {
+			return invokeRaw('pokedex_fetch', { url: url }).then(function (html) {
+				if (typeof html !== 'string' || !html) throw new Error('Empty response from the Pokédex source.');
+				return html;
+			});
+		}
+		if (typeof fetch === 'function') {
+			return fetch(url).then(function (res) {
+				if (!res.ok) throw new Error('HTTP ' + res.status);
+				return res.text();
+			});
+		}
+		return Promise.reject(new Error('No network connection.'));
+	}
+
+	function pdbFetch(key, fetcher) {
+		var cached = pdbCacheGet(key);
+		if (cached) return Promise.resolve(cached);
+		if (PDB_PENDING[key]) return PDB_PENDING[key];
+		var promise = Promise.resolve().then(fetcher).then(function (value) {
+			delete PDB_PENDING[key];
+			if (value) pdbCacheSet(key, value);
+			return value;
+		}, function (err) {
+			delete PDB_PENDING[key];
+			throw err;
+		});
+		PDB_PENDING[key] = promise;
+		return promise;
+	}
+
+	function cleanText(el) {
+		return el ? String(el.textContent || '').replace(/\s+/g, ' ').trim() : '';
+	}
+
+	function parseSlugMap(html) {
+		var doc = new DOMParser().parseFromString(html, 'text/html');
+		var map = {};
+		var anchors = doc.querySelectorAll('a.ent-name');
+		for (var i = 0; i < anchors.length; i++) {
+			var href = anchors[i].getAttribute('href') || '';
+			var m = /\/pokedex\/([^\/#?]+)/.exec(href);
+			var slug = m ? m[1] : '';
+			if (!slug) continue;
+			var nameId = toId(anchors[i].textContent);
+			var slugId = toId(slug);
+			if (slugId && !map[slugId]) map[slugId] = slug;
+			if (nameId && !map[nameId]) map[nameId] = slug;
+		}
+		return map;
+	}
+
+	function loadSlugMap() {
+		if (state.pdbSlugMap) return Promise.resolve(state.pdbSlugMap);
+		if (state.pdbSlugPromise) return state.pdbSlugPromise;
+		state.pdbSlugPromise = pdbFetch('slugmap', function () {
+			return fetchPdbHtml('https://pokemondb.net/pokedex/all').then(parseSlugMap);
+		}).then(function (map) {
+			state.pdbSlugMap = map || {};
+			return state.pdbSlugMap;
+		}, function () {
+			state.pdbSlugPromise = null;
+			return null;
+		});
+		return state.pdbSlugPromise;
+	}
+
+	function pdbSlugSync(species) {
+		if (!species) return '';
+		var map = state.pdbSlugMap;
+		if (map) {
+			var hit = map[toId(species.name)] || map[species.id];
+			if (hit) return hit;
+		}
+		return species.spriteid || species.id || toId(species.name);
+	}
+
+	function resolvePdbSlugCandidates(species) {
+		return loadSlugMap().then(function (map) {
+			var out = [];
+			function add(s) { if (s && out.indexOf(s) < 0) out.push(s); }
+			if (map) {
+				add(map[toId(species.name)]);
+				add(map[species.id]);
+			}
+			add(species.spriteid);
+			add(species.id);
+			if (species.baseSpecies) add(toId(species.baseSpecies));
+			return out;
+		});
+	}
+
+	function fetchPdbCandidates(species, pathFor, parser) {
+		return resolvePdbSlugCandidates(species).then(function (candidates) {
+			var idx = 0;
+			function tryNext(lastErr) {
+				if (idx >= candidates.length) return Promise.reject(lastErr || new Error('Not found on Pokémon Database.'));
+				var slug = candidates[idx++];
+				return fetchPdbHtml(pathFor(slug)).then(parser).catch(tryNext);
+			}
+			return tryNext(null);
+		});
+	}
+
+	/* Sprites: Pokémon Database static images, Showdown animated sprites for
+	 * every species (the Pokémon Database animated set stops at Gen 5). */
+
+	function pdbStaticUrl(species) {
+		return 'https://img.pokemondb.net/sprites/home/normal/' + encodeURIComponent(pdbSlugSync(species)) + '.png';
+	}
+
+	function pdbIconUrl(species) {
+		return 'https://img.pokemondb.net/sprites/scarlet-violet/icon/' + encodeURIComponent(pdbSlugSync(species)) + '.png';
+	}
+
+	function pdbAnimUrl(species) {
+		return 'https://img.pokemondb.net/sprites/black-white/anim/normal/' + encodeURIComponent(pdbSlugSync(species)) + '.gif';
+	}
+
+	function spriteChain(species, mode) {
+		var id = (species && (species.spriteid || species.id)) || '';
+		if (!id) return [];
+		var showdownAnim = spriteUrl(species, true);
+		var showdownStatic = spriteUrl(species, false);
+		var list;
+		if (mode === 'icon') list = [pdbIconUrl(species), showdownStatic, showdownAnim];
+		else if (mode === 'static') list = [pdbStaticUrl(species), showdownStatic, showdownAnim];
+		else list = [showdownAnim, pdbAnimUrl(species), pdbStaticUrl(species), showdownStatic];
+		var out = [];
+		for (var i = 0; i < list.length; i++) if (list[i] && out.indexOf(list[i]) < 0) out.push(list[i]);
+		return out;
+	}
+
+	function spriteImgHtml(species, mode, cls, alt, extra) {
+		var chain = spriteChain(species, mode);
+		if (!chain.length) return '';
+		return '<img class="' + esc(cls || '') + '"' + (extra || '') + ' alt="' + esc(alt || '') + '" src="' + esc(chain[0]) + '"' +
+			' data-psn-fb="' + esc(chain.slice(1).join('|')) + '">';
+	}
+
+	function handleSpriteError(ev) {
+		var img = ev && ev.target;
+		if (!img || !img.tagName || img.tagName !== 'IMG' || !img.getAttribute) return;
+		var fb = img.getAttribute('data-psn-fb');
+		if (fb === null) return;
+		var list = fb ? fb.split('|') : [];
+		var next = list.shift();
+		img.setAttribute('data-psn-fb', list.join('|'));
+		if (next) img.src = next;
+		else img.style.visibility = 'hidden';
+	}
+	document.addEventListener('error', handleSpriteError, true);
+
+	/* Pokémon Database info */
+
+	function parseSpeciesPage(html) {
+		var doc = new DOMParser().parseFromString(html, 'text/html');
+		var info = { species: '', flavor: [], training: [] };
+		var rows = doc.querySelectorAll('table.vitals-table tr');
+		var map = {};
+		for (var i = 0; i < rows.length; i++) {
+			var th = rows[i].querySelector('th');
+			var td = rows[i].querySelector('td');
+			if (!th || !td) continue;
+			var label = cleanText(th).replace(/:$/, '');
+			var key = toId(label);
+			if (!key || map[key]) continue;
+			var value = cleanText(td);
+			if (value) map[key] = value;
+		}
+		info.species = map.species || '';
+		var wanted = [
+			['evyield', 'EV yield'], ['catchrate', 'Catch rate'], ['basefriendship', 'Base friendship'],
+			['growthrate', 'Growth rate'], ['eggcycles', 'Egg cycles'], ['gender', 'Gender'],
+		];
+		for (var w = 0; w < wanted.length; w++) {
+			var v = map[wanted[w][0]];
+			if (!v) continue;
+			if (wanted[w][0] === 'catchrate') v = v.replace(/\s*\([^)]*\)\s*$/, '');
+			info.training.push({ label: wanted[w][1], value: v });
+		}
+		var flavorTable = null;
+		var marker = doc.getElementById('dex-flavor');
+		var sib = marker;
+		var guard = 0;
+		while (sib && !flavorTable && sib.nextElementSibling && guard++ < 8) {
+			sib = sib.nextElementSibling;
+			if (sib.tagName === 'TABLE') flavorTable = sib;
+			else if (sib.querySelector) flavorTable = sib.querySelector('table');
+		}
+		var flavorRows = flavorTable ? flavorTable.querySelectorAll('tr') : [];
+		var seen = {};
+		var entries = [];
+		for (var f = 0; f < flavorRows.length; f++) {
+			var game = cleanText(flavorRows[f].querySelector('th'));
+			var cells = flavorRows[f].querySelectorAll('td');
+			for (var c = 0; c < cells.length; c++) {
+				var text = cleanText(cells[c]);
+				if (!text || text.length < 10 || seen[toId(text)]) continue;
+				seen[toId(text)] = true;
+				entries.push({ game: game, text: text });
+			}
+		}
+		info.flavor = entries.slice(-2).reverse();
+		return info;
+	}
+
+	function loadPdbInfo(species) {
+		return pdbFetch('info:' + species.id, function () {
+			return fetchPdbCandidates(
+				species,
+				function (slug) { return 'https://pokemondb.net/pokedex/' + encodeURIComponent(slug); },
+				parseSpeciesPage
+			);
+		});
+	}
+
+	/* Pokémon Database moves (per generation) */
+
+	function ensureLearnsets() {
+		if (window.BattleLearnsets) return Promise.resolve(window.BattleLearnsets);
+		if (state.learnsetsPromise) return state.learnsetsPromise;
+		state.learnsetsPromise = new Promise(function (resolve) {
+			try {
+				var script = document.createElement('script');
+				script.src = '/data/learnsets.js';
+				script.onload = function () { resolve(window.BattleLearnsets || null); };
+				script.onerror = function () { resolve(null); };
+				document.head.appendChild(script);
+			} catch (e) { resolve(null); }
+		});
+		return state.learnsetsPromise;
+	}
+
+	function normalizeCategory(text) {
+		var id = toId(text);
+		if (id === 'physical') return 'Physical';
+		if (id === 'special') return 'Special';
+		if (id === 'status') return 'Status';
+		return text ? String(text).trim() : '';
+	}
+
+	function classifyMoveGroup(title) {
+		var id = toId(title);
+		if (!id) return 'other';
+		if (id.indexOf('levelup') >= 0 || id.indexOf('level') >= 0) return 'levelup';
+		if (id.indexOf('tutor') >= 0) return 'tutor';
+		if (id.indexOf('egg') >= 0) return 'egg';
+		if (id.indexOf('machine') >= 0 || id.indexOf('tm') >= 0 || id.indexOf('hm') >= 0) return 'tm';
+		if (id.indexOf('evolution') >= 0 || id.indexOf('prior') >= 0) return 'other';
+		return 'other';
+	}
+
+	function pickMovesPanel(doc, gen) {
+		var tabset = doc.querySelector('.tabset-moves-game');
+		if (!tabset) return doc.body || doc;
+		var tabs = Array.prototype.slice.call(tabset.querySelectorAll('.sv-tabs-tab'));
+		var panels = tabset.querySelectorAll('.sv-tabs-panel');
+		if (!tabs.length || !panels.length) return tabset;
+		var prefs = {
+			9: ['scarlet/violet', 'scarlet', 'violet'],
+			8: ['sword/shield', 'sword', 'shield'],
+			7: ['sun/moon', 'ultra sun', 'ultra moon', 'sun', 'moon'],
+			6: ['x/y', 'omega ruby', 'alpha sapphire'],
+			5: ['black/white', 'black', 'white'],
+			4: ['diamond/pearl', 'diamond', 'pearl', 'platinum'],
+			3: ['ruby/sapphire', 'ruby', 'sapphire', 'emerald'],
+			2: ['gold/silver', 'gold', 'silver', 'crystal'],
+			1: ['red/blue', 'yellow'],
+		}[gen] || [];
+		var best = null;
+		var bestScore = -999;
+		for (var i = 0; i < tabs.length; i++) {
+			var text = cleanText(tabs[i]).toLowerCase();
+			var score = 0;
+			for (var p = 0; p < prefs.length; p++) {
+				if (text.indexOf(prefs[p]) >= 0) { score = 20 - p; break; }
+			}
+			if (/legends|let's go/.test(text)) score -= 8;
+			if (tabs[i].classList.contains('active')) score += 1;
+			if (score > bestScore) { bestScore = score; best = tabs[i]; }
+		}
+		var href = best ? (best.getAttribute('href') || '') : '';
+		var id = href.charAt(0) === '#' ? href.slice(1) : '';
+		var panel = id ? doc.getElementById(id) : null;
+		return panel || tabset.querySelector('.sv-tabs-panel.active') || panels[0] || tabset;
+	}
+
+	function makeMoveEntry(name, parsedType, parsedCategory, powerText, accText, levelText, machineText) {
+		var id = toId(name);
+		var mv = (window.BattleMovedex || {})[id] || {};
+		var mvText = (window.BattleMovesText || {})[id] || {};
+		var power = '';
+		if (typeof mv.basePower === 'number' && mv.basePower > 0) power = String(mv.basePower);
+		else if (/^\d+$/.test(String(powerText || ''))) power = String(powerText);
+		var accuracy = '';
+		if (mv.accuracy === true) accuracy = '—';
+		else if (typeof mv.accuracy === 'number') accuracy = String(mv.accuracy);
+		else if (/^\d+$/.test(String(accText || ''))) accuracy = String(accText);
+		var level = /^\d+$/.test(String(levelText || '')) ? parseInt(levelText, 10) : null;
+		return {
+			id: id,
+			name: mv.name || name,
+			type: mv.type || parsedType || '',
+			category: mv.category || normalizeCategory(parsedCategory) || '',
+			power: power,
+			accuracy: accuracy,
+			pp: mv.pp || null,
+			level: level,
+			machine: machineText ? String(machineText).replace(/\s+/g, ' ').trim() : '',
+			desc: mvText.shortDesc || mvText.desc || mv.shortDesc || mv.desc || '',
+		};
+	}
+
+	function sortMoveGroups(groups) {
+		function numOf(text) { return parseInt(String(text || '').replace(/\D/g, ''), 10) || 999; }
+		groups.levelup.sort(function (a, b) {
+			return (a.level == null ? 999 : a.level) - (b.level == null ? 999 : b.level) || a.name.localeCompare(b.name);
+		});
+		groups.tm.sort(function (a, b) {
+			return numOf(a.machine) - numOf(b.machine) || a.name.localeCompare(b.name);
+		});
+		var rest = ['egg', 'tutor', 'other'];
+		for (var i = 0; i < rest.length; i++) {
+			groups[rest[i]].sort(function (a, b) { return a.name.localeCompare(b.name); });
+		}
+		return groups;
+	}
+
+	function parseMovesPage(html) {
+		var doc = new DOMParser().parseFromString(html, 'text/html');
+		var panel = pickMovesPanel(doc, state._parseGen || 9);
+		var groups = { levelup: [], tm: [], egg: [], tutor: [], other: [] };
+		var total = 0;
+		var nodes = panel.querySelectorAll('h3, table.data-table');
+		var currentTitle = '';
+		for (var n = 0; n < nodes.length; n++) {
+			var node = nodes[n];
+			if (node.tagName === 'H3') {
+				currentTitle = cleanText(node);
+				continue;
+			}
+			var groupKey = classifyMoveGroup(currentTitle);
+			if (groupKey === 'other') {
+				var headerText = cleanText(node.querySelector('thead')).toLowerCase();
+				if (/level|lv\./.test(headerText) && !/evolution/.test(currentTitle.toLowerCase())) groupKey = 'levelup';
+			}
+			var headers = [];
+			var ths = node.querySelectorAll('thead th');
+			for (var h = 0; h < ths.length; h++) headers.push(cleanText(ths[h]).toLowerCase());
+			function col(names) {
+				for (var ni = 0; ni < names.length; ni++) {
+					for (var hi = 0; hi < headers.length; hi++) {
+						if (headers[hi].indexOf(names[ni]) >= 0) return hi;
+					}
+				}
+				return -1;
+			}
+			var cLv = col(['lv', 'level']);
+			var cMachine = col(['machine', 'tm', 'hm']);
+			var cMove = col(['move']);
+			var cType = col(['type']);
+			var cCat = col(['cat']);
+			var cPow = col(['power']);
+			var cAcc = col(['acc']);
+			if (cMove < 0) cMove = (cLv >= 0 || cMachine >= 0) ? 1 : -1;
+			var rows = node.querySelectorAll('tbody tr');
+			for (var r = 0; r < rows.length; r++) {
+				var tds = rows[r].querySelectorAll('td');
+				if (!tds.length) continue;
+				var moveCell = tds[cMove >= 0 ? cMove : 0] || rows[r];
+				var anchor = moveCell.querySelector('a.ent-name, a[href^="/move/"]');
+				var name = anchor ? cleanText(anchor) : cleanText(moveCell);
+				if (!name || name === '—') continue;
+				var typeCell = cType >= 0 ? tds[cType] : null;
+				var typeAnchor = (typeCell || rows[r]).querySelector('a.type-icon');
+				var pType = typeAnchor ? cleanText(typeAnchor) : (typeCell ? cleanText(typeCell) : '');
+				if (toId(pType) === 'unknown' || toId(pType) === 'typeless') pType = '';
+				var catCell = cCat >= 0 ? tds[cCat] : null;
+				var catImg = catCell ? catCell.querySelector('img[alt]') : null;
+				var pCat = catImg ? catImg.getAttribute('alt') : (catCell ? (catCell.getAttribute('data-sort-value') || cleanText(catCell)) : '');
+				var entry = makeMoveEntry(
+					name, pType, pCat,
+					cPow >= 0 && tds[cPow] ? cleanText(tds[cPow]) : '',
+					cAcc >= 0 && tds[cAcc] ? cleanText(tds[cAcc]) : '',
+					cLv >= 0 && tds[cLv] ? cleanText(tds[cLv]) : '',
+					cMachine >= 0 && tds[cMachine] ? cleanText(tds[cMachine]) : ''
+				);
+				var list = groups[groupKey];
+				var dup = false;
+				for (var d = 0; d < list.length; d++) {
+					if (list[d].id === entry.id) { dup = true; break; }
+				}
+				if (dup) continue;
+				list.push(entry);
+				total++;
+			}
+		}
+		if (!total) throw new Error('No moves were found on Pokémon Database for this generation.');
+		return { groups: sortMoveGroups(groups), source: 'pokemondb' };
+	}
+
+	function loadPdbMoves(species, gen) {
+		return pdbFetch('moves:' + species.id + ':' + gen, function () {
+			state._parseGen = gen;
+			return fetchPdbCandidates(
+				species,
+				function (slug) { return 'https://pokemondb.net/pokedex/' + encodeURIComponent(slug) + '/moves/' + gen; },
+				function (html) { return parseMovesPage(html); }
+			);
+		});
+	}
+
+	function loadFallbackMoves(species, gen) {
+		return ensureLearnsets().then(function (learnsets) {
+			var groups = { levelup: [], tm: [], egg: [], tutor: [], other: [] };
+			var ls = learnsets && learnsets[species.id];
+			if (!ls && species.baseSpecies) ls = learnsets[toId(species.baseSpecies)];
+			if (!ls && species.changesFrom) ls = learnsets[toId(species.changesFrom)];
+			if (!ls) return { groups: groups, source: 'showdown' };
+			var learnset = ls.learnset || {};
+			for (var moveid in learnset) {
+				if (!Object.prototype.hasOwnProperty.call(learnset, moveid)) continue;
+				var raw = learnset[moveid];
+				var codes = Array.isArray(raw) ? raw : String(raw || '').split(',');
+				for (var c = 0; c < codes.length; c++) {
+					var m = /^(\d+)([A-Za-z])(.*)$/.exec(String(codes[c]).trim());
+					if (!m) continue;
+					var codeGen = parseInt(m[1], 10);
+					if (codeGen !== gen && !(gen < 3 && codeGen === 3)) continue;
+					var method = m[2].toUpperCase();
+					var detail = m[3] || '';
+					var bucket = method === 'L' ? 'levelup' : method === 'M' ? 'tm' : method === 'E' ? 'egg' : method === 'T' ? 'tutor' : 'other';
+					var entry;
+					if (bucket === 'levelup') {
+						entry = makeMoveEntry(moveid, '', '', '', '', String(parseInt(detail, 10) || 1), '');
+					} else if (bucket === 'tm') {
+						entry = makeMoveEntry(moveid, '', '', '', '', '', 'TM' + String(detail || '').padStart(2, '0'));
+					} else {
+						entry = makeMoveEntry(moveid, '', '', '', '', '', '');
+					}
+					var exists = false;
+					for (var e = 0; e < groups[bucket].length; e++) {
+						if (groups[bucket][e].id === entry.id) {
+							if (entry.level != null && (groups[bucket][e].level == null || entry.level < groups[bucket][e].level)) {
+								groups[bucket][e].level = entry.level;
+							}
+							exists = true;
+							break;
+						}
+					}
+					if (!exists) groups[bucket].push(entry);
+				}
+			}
+			return { groups: sortMoveGroups(groups), source: 'showdown' };
+		});
+	}
+
+	/* Battle format / generation helpers */
+
+	function prettifyFormatId(id) {
+		var s = String(id || '').replace(/^gen\d+/i, '');
+		if (!s) return 'Random Battle';
+		if (/^(ou|uu|nu|pu|zu|lc|ru|ag)$/i.test(s)) return s.toUpperCase();
+		s = s.replace(/randombattle/gi, 'Random Battle').replace(/nationaldex/gi, 'National Dex')
+			.replace(/anythinggoes/gi, 'Anything Goes').replace(/monotype/gi, 'Monotype')
+			.replace(/doubles/gi, 'Doubles').replace(/ubers/gi, 'Ubers')
+			.replace(/battle/gi, ' Battle');
+		if (!/\s/.test(s)) s = s.replace(/([a-z])([A-Z])/g, '$1 $2');
+		return s.charAt(0).toUpperCase() + s.slice(1);
+	}
+
+	function getBattleFormatInfo() {
+		var el = document.querySelector('#room- .formatselect') || document.querySelector('.formatselect');
+		var raw = '';
+		if (el) raw = el.value || el.getAttribute('value') || el.textContent || '';
+		raw = String(raw).split('@@@')[0].trim();
+		var key = toId(raw);
+		var formats = window.BattleFormats || {};
+		var fmt = key ? formats[key] : null;
+		if (!fmt && key) {
+			for (var id in formats) {
+				if (!Object.prototype.hasOwnProperty.call(formats, id)) continue;
+				var f = formats[id];
+				if (f && f.name && (toId(f.name) === key || toId(f.name).indexOf(key) === 0)) { fmt = f; break; }
+			}
+		}
+		var fid = fmt && fmt.id ? fmt.id : key;
+		var name = fmt && fmt.name ? fmt.name : '';
+		var gen = 9;
+		var source = String((fmt && fmt.mod) || '') + ' ' + fid + ' ' + name;
+		var gm = /gen\s*(\d+)/i.exec(source);
+		if (gm) gen = parseInt(gm[1], 10);
+		if (gen < 1 || gen > 9) gen = 9;
+		if (!name) {
+			var shortId = fid || raw;
+			var pretty = '';
+			if (window.BattleLog && typeof window.BattleLog.formatName === 'function') {
+				try { pretty = window.BattleLog.formatName(shortId); } catch (e) {}
+			}
+			if (!pretty) pretty = prettifyFormatId(shortId);
+			name = pretty || 'Random Battle';
+		}
+		var tier = '';
+		var tm = /\]\s*(.+)$/.exec(name);
+		if (tm) tier = tm[1].trim();
+		if (!tier) {
+			var low = (fid + ' ' + name).toLowerCase();
+			var tm2 = /\b(ou|uu|nu|pu|zu|lc|ru)\b/.exec(low) || /(ou|uu|nu|pu|zu|lc|ru)$/.exec(fid || '');
+			if (low.indexOf('ubers') >= 0) tier = 'Ubers';
+			else if (low.indexOf('anything goes') >= 0 || /\bag\b/.test(low)) tier = 'Anything Goes';
+			else if (tm2) tier = tm2[1].toUpperCase();
+			else tier = name;
+		}
+		return { id: fid, name: name, gen: gen, tier: tier };
+	}
+
+	function resolvedDexGen() {
+		if (state.dexGen === 'auto' || state.dexGen == null) return getBattleFormatInfo().gen;
+		return parseInt(state.dexGen, 10) || 9;
+	}
+
+	function resolvedTypeGen() {
+		if (state.typeGen === 'auto' || state.typeGen == null) return getBattleFormatInfo().gen;
+		return parseInt(state.typeGen, 10) || 9;
+	}
+
+	function genOptionsHtml(selected, fmt) {
+		var html = '<option value="auto"' + (selected === 'auto' || selected == null ? ' selected' : '') + '>Battle select · Gen ' + fmt.gen + '</option>';
+		for (var g = 9; g >= 1; g--) {
+			html += '<option value="' + g + '"' + (String(selected) === String(g) ? ' selected' : '') + '>Gen ' + g + '</option>';
+		}
+		return html;
+	}
+
+	function genSelectHtml(id, selected, fmt) {
+		return '<select id="' + id + '" class="psn-select-sm" aria-label="Generation">' + genOptionsHtml(selected, fmt) + '</select>';
+	}
+
+	function typeExistsInGen(type, gen) {
+		return gen >= (TYPE_INTRO_GEN[type] || 1);
+	}
+
+	function damageCode(atk, def, gen) {
+		if (!typeExistsInGen(atk, gen) || !typeExistsInGen(def, gen)) return 0;
+		var chart = window.BattleTypeChart || {};
+		var row = chart[def] || chart[String(def).toLowerCase()];
+		var code = row && row.damageTaken ? row.damageTaken[atk] : 0;
+		if (gen <= 5 && def === 'Steel' && (atk === 'Dark' || atk === 'Ghost')) code = 2;
+		if (gen <= 1) {
+			if (atk === 'Bug' && def === 'Poison') code = 1;
+			if (atk === 'Poison' && def === 'Bug') code = 1;
+			if (atk === 'Ghost' && def === 'Psychic') code = 3;
+		}
+		return code;
+	}
+
+	function typeGenNote(gen, auto) {
+		var base = auto ? 'Following the battle select (Gen ' + gen + '). ' : '';
+		if (gen <= 1) return base + 'Gen 1: Dark, Steel and Fairy did not exist. Gen 1 rules are used (Bug → Poison 2×, Poison → Bug 2×, Ghost → Psychic 0×).';
+		if (gen <= 5) return base + 'Gen ' + gen + ': Fairy did not exist. Steel resisted Dark and Ghost.';
+		return base + 'Gen ' + gen + ': current type chart.';
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -586,6 +1228,8 @@
 								'<span class="psn-legend-item"><i class="psn-dot psn-dot-immune"></i>Immune 0×</span>' +
 							'</div>' +
 						'</div>' +
+						'<div class="psn-types-tools"><label class="psn-gen-label"><span>Generation</span><select id="psn-type-gen" class="psn-select-sm" aria-label="Generation"></select></label></div>' +
+						'<div id="psn-type-gen-note" class="psn-dex-note psn-type-gen-note"></div>' +
 						'<div id="psn-type-grid-wrap" class="psn-type-grid-wrap"></div>' +
 					'</div>' +
 					'<div class="psn-pane" data-psn-pane="settings" role="tabpanel">' +
@@ -737,6 +1381,26 @@
 				setSettingsCategory(catBtn.getAttribute('data-psn-settings-cat'));
 				return;
 			}
+			var moveTabBtn = target.closest('[data-psn-movetab]');
+			if (moveTabBtn) {
+				state.dexMoveTab = moveTabBtn.getAttribute('data-psn-movetab');
+				state.dexOpenMove = null;
+				updateDexMovesDom();
+				return;
+			}
+			var moveRow = target.closest('[data-psn-move]');
+			if (moveRow) {
+				var moveId = moveRow.getAttribute('data-psn-move');
+				state.dexOpenMove = state.dexOpenMove === moveId ? null : moveId;
+				updateDexMovesDom();
+				return;
+			}
+			var spriteToggle = target.closest('[data-psn-sprite-toggle]');
+			if (spriteToggle) {
+				state.dexSpriteAnimated = !state.dexSpriteAnimated;
+				updateSpriteDom(getDexSelected());
+				return;
+			}
 			var item = target.closest('[data-psn-species]');
 			if (item) {
 				selectSpecies(item.getAttribute('data-psn-species'));
@@ -798,6 +1462,20 @@
 			if (t.id === 'psn-mute') {
 				setPref('mute', !!t.checked);
 				refreshSettings();
+				return;
+			}
+			if (t.id === 'psn-dex-gen') {
+				var gv = t.value;
+				state.dexGen = gv === 'auto' ? 'auto' : parseInt(gv, 10);
+				state.dexMoveTab = 'levelup';
+				state.dexOpenMove = null;
+				renderDexDetail();
+				return;
+			}
+			if (t.id === 'psn-type-gen') {
+				var tv = t.value;
+				state.typeGen = tv === 'auto' ? 'auto' : parseInt(tv, 10);
+				renderTypeGrid();
 				return;
 			}
 			var settingKey = t.getAttribute('data-psn-native-setting');
@@ -909,6 +1587,7 @@
 		if (tab === 'dex') {
 			renderDexList();
 			renderDexDetail();
+			warmPokedex();
 		} else if (tab === 'types') {
 			renderTypeGrid();
 		} else {
@@ -1000,7 +1679,7 @@
 			var e = shown[i];
 			html += '<button type="button" role="option" aria-selected="' + (e.id === selected ? 'true' : 'false') + '"' +
 				' class="psn-dex-item' + (e.id === selected ? ' is-active' : '') + '" data-psn-species="' + esc(e.id) + '">' +
-				'<img class="psn-dex-thumb" loading="lazy" alt="" src="' + esc(spriteUrl(e, false)) + '" onerror="this.style.visibility=\'hidden\'">' +
+				spriteImgHtml(e, 'icon', 'psn-dex-thumb', '', ' loading="lazy"') +
 				'<span class="psn-dex-item-main"><span class="psn-dex-item-name">' + esc(e.name) + '</span>' +
 				'<span class="psn-dex-item-sub">#' + String(e.num).padStart(3, '0') + '</span></span>' +
 				'<span class="psn-dex-item-types">' + (e.types || []).map(typeBadge).join('') + '</span>' +
@@ -1021,6 +1700,8 @@
 		var entry = dexEntry(id);
 		if (!entry) return;
 		state.dexSelected = entry.id;
+		state.dexOpenMove = null;
+		state.dexMoveTab = 'levelup';
 		if (root) {
 			var items = root.querySelectorAll('[data-psn-species]');
 			for (var i = 0; i < items.length; i++) {
@@ -1034,6 +1715,191 @@
 		}
 	}
 
+	function updateSpriteDom(species) {
+		if (!root || !species) return;
+		var wrap = root.querySelector('.psn-sprite-wrap');
+		if (!wrap) return;
+		wrap.innerHTML = spriteImgHtml(species, state.dexSpriteAnimated ? 'animated' : 'static', 'psn-sprite', species.name) +
+			'<button type="button" class="psn-sprite-toggle" data-psn-sprite-toggle title="Switch between animated and static sprite">' +
+			(state.dexSpriteAnimated ? 'Static' : 'Animated') + '</button>';
+	}
+
+	function renderDexInfoHtml() {
+		var species = getDexSelected();
+		if (!species) return '';
+		if (!state.dexInfo) {
+			if (state.dexInfoError) {
+				return '<div class="psn-dex-note">Pokémon Database info is not available right now.</div>';
+			}
+			return '<div class="psn-dex-skeleton"><span class="psn-spinner"></span>Loading Pokémon Database info…</div>';
+		}
+		var info = state.dexInfo;
+		var html = '';
+		if (info.species) {
+			html += '<div class="psn-pdb-category"><span>Species</span><b>' + esc(info.species) + '</b></div>';
+		}
+		if (info.flavor && info.flavor.length) {
+			html += '<div class="psn-pdb-grid">';
+			for (var i = 0; i < info.flavor.length; i++) {
+				var f = info.flavor[i];
+				html += '<blockquote class="psn-pdb-flavor"><p>' + esc(f.text) + '</p>' +
+					'<cite>Pokédex entry' + (f.game ? ' · ' + esc(f.game) : '') + '</cite></blockquote>';
+			}
+			html += '</div>';
+		}
+		if (info.training && info.training.length) {
+			html += '<dl class="psn-pdb-list">';
+			for (var t = 0; t < info.training.length; t++) {
+				html += '<div class="psn-pdb-row"><dt>' + esc(info.training[t].label) + '</dt><dd>' + esc(info.training[t].value) + '</dd></div>';
+			}
+			html += '</dl>';
+		}
+		if (!html) return '<div class="psn-muted">No extra info on Pokémon Database for this Pokémon.</div>';
+		return html;
+	}
+
+	function updateDexInfoDom() {
+		if (!root) return;
+		var el = root.querySelector('#psn-dex-info-body');
+		if (el) el.innerHTML = renderDexInfoHtml();
+	}
+
+	function renderMoveRow(mv) {
+		var open = state.dexOpenMove === mv.id;
+		var lead = '';
+		if (mv.level != null) lead = '<span class="psn-move-lead">Lv ' + mv.level + '</span>';
+		else if (mv.machine) lead = '<span class="psn-move-lead">' + esc(mv.machine) + '</span>';
+		var meta = [];
+		if (mv.category) meta.push(mv.category);
+		if (mv.power) meta.push('Power ' + mv.power);
+		if (mv.accuracy === '—') meta.push('Acc —');
+		else if (mv.accuracy) meta.push('Acc ' + mv.accuracy + '%');
+		if (mv.pp) meta.push(mv.pp + ' PP');
+		return '<div class="psn-move-item' + (open ? ' is-open' : '') + '">' +
+			'<button type="button" class="psn-move-row" data-psn-move="' + esc(mv.id) + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
+				lead +
+				'<span class="psn-move-name">' + esc(mv.name) + '</span>' +
+				(mv.type ? typeBadge(mv.type) : '') +
+				'<span class="psn-move-meta">' + esc(meta.join(' · ')) + '</span>' +
+				'<span class="psn-move-caret" aria-hidden="true">' + (open ? '−' : '+') + '</span>' +
+			'</button>' +
+			(open ? '<div class="psn-move-desc">' + esc(mv.desc || 'No move description in Showdown data.') + '</div>' : '') +
+		'</div>';
+	}
+
+	function renderDexMovesHtml() {
+		if (state.dexMovesLoading && !state.dexMoves) {
+			return '<div class="psn-dex-skeleton"><span class="psn-spinner"></span>Loading moves learned in Gen ' + resolvedDexGen() + '…</div>';
+		}
+		var data = state.dexMoves;
+		var sourceNote = '';
+		if (!data) {
+			return '<div class="psn-dex-note">' + esc(state.dexMovesError || 'Move data is not available.') + '</div>';
+		}
+		if (data.source === 'showdown') {
+			sourceNote = '<div class="psn-dex-note">Using Pokémon Showdown learnset data (Pokémon Database was unavailable).</div>';
+		} else {
+			sourceNote = '<div class="psn-dex-note psn-muted">Moves from Pokémon Database · Move details from Pokémon Showdown</div>';
+		}
+		var groups = data.groups || {};
+		var total = 0;
+		for (var gi = 0; gi < MOVE_GROUPS.length; gi++) total += (groups[MOVE_GROUPS[gi].key] || []).length;
+		if (!total) {
+			return '<div class="psn-empty">No moves learned in Gen ' + resolvedDexGen() + ' were found.</div>' + sourceNote;
+		}
+		var active = state.dexMoveTab || 'levelup';
+		if (!groups[active] || !groups[active].length) {
+			for (var ai = 0; ai < MOVE_GROUPS.length; ai++) {
+				if (groups[MOVE_GROUPS[ai].key] && groups[MOVE_GROUPS[ai].key].length) { active = MOVE_GROUPS[ai].key; break; }
+			}
+		}
+		var tabsHtml = MOVE_GROUPS.map(function (g) {
+			var count = (groups[g.key] || []).length;
+			return '<button type="button" role="tab" class="psn-move-tab' + (g.key === active ? ' is-active' : '') + '"' +
+				' aria-selected="' + (g.key === active ? 'true' : 'false') + '" data-psn-movetab="' + g.key + '">' +
+				esc(g.label) + '<span>' + count + '</span></button>';
+		}).join('');
+		var list = groups[active] || [];
+		var rowsHtml = list.map(renderMoveRow).join('');
+		return '<div class="psn-move-tabs" role="tablist" aria-label="Move groups">' + tabsHtml + '</div>' +
+			'<div class="psn-move-list" role="tabpanel">' + rowsHtml + '</div>' + sourceNote;
+	}
+
+	function updateDexMovesDom() {
+		if (!root) return;
+		var el = root.querySelector('#psn-dex-moves-body');
+		if (el) el.innerHTML = renderDexMovesHtml();
+	}
+
+	function hydrateDexDetail(species, gen) {
+		var infoKey = species.id;
+		var movesKey = species.id + ':' + gen;
+		var needInfo = state.dexInfoKey !== infoKey;
+		if (needInfo) {
+			state.dexInfoKey = infoKey;
+			state.dexInfo = null;
+			state.dexInfoError = null;
+		}
+		var needMoves = state.dexMovesKey !== movesKey;
+		if (needMoves) {
+			state.dexMovesKey = movesKey;
+			state.dexMoves = null;
+			state.dexMovesError = null;
+			state.dexMovesLoading = true;
+			state.dexMoveTab = 'levelup';
+			state.dexOpenMove = null;
+		}
+		updateDexInfoDom();
+		updateDexMovesDom();
+		if (needInfo) {
+			loadPdbInfo(species).then(function (info) {
+				if (state.dexInfoKey !== infoKey) return;
+				state.dexInfo = info;
+				updateDexInfoDom();
+			}).catch(function (err) {
+				if (state.dexInfoKey !== infoKey) return;
+				try { console.warn('[PSN] Pokémon Database info unavailable:', errorText(err, '')); } catch (e) {}
+				state.dexInfoError = errorText(err, 'Pokémon Database info unavailable.');
+				updateDexInfoDom();
+			});
+		}
+		if (needMoves) {
+			loadPdbMoves(species, gen).then(function (data) {
+				if (state.dexMovesKey !== movesKey) return;
+				state.dexMovesLoading = false;
+				state.dexMoves = data;
+				updateDexMovesDom();
+			}).catch(function (err) {
+				try { console.warn('[PSN] Pokémon Database moves unavailable:', errorText(err, '')); } catch (e) {}
+				loadFallbackMoves(species, gen).then(function (data) {
+					if (state.dexMovesKey !== movesKey) return;
+					state.dexMovesLoading = false;
+					state.dexMoves = data;
+					state.dexMovesError = errorText(err, '');
+					updateDexMovesDom();
+				}).catch(function () {
+					if (state.dexMovesKey !== movesKey) return;
+					state.dexMovesLoading = false;
+					state.dexMoves = { groups: { levelup: [], tm: [], egg: [], tutor: [], other: [] }, source: 'showdown' };
+					state.dexMovesError = errorText(err, '');
+					updateDexMovesDom();
+				});
+			});
+		}
+	}
+
+	function warmPokedex() {
+		if (state.pdbSlugMap || state.pdbSlugWarming) return;
+		state.pdbSlugWarming = true;
+		loadSlugMap().then(function (map) {
+			if (!map) return;
+			if (root && state.open && state.tab === 'dex') {
+				renderDexList();
+				renderDexDetail();
+			}
+		});
+	}
+
 	function renderDexDetail() {
 		if (!root) return;
 		var detail = root.querySelector('#psn-dex-detail');
@@ -1043,21 +1909,30 @@
 			detail.innerHTML = '<div class="psn-empty">Pokédex data is not loaded.</div>';
 			return;
 		}
+		var fmt = getBattleFormatInfo();
+		var gen = resolvedDexGen();
 		var num = String(species.num).padStart(3, '0');
-		var abilities = abilityList(species);
-		var match = matchups(species);
+		var abilities = abilityList(species, gen);
+		var match = matchups(species, gen);
 		var family = familyInfo(species);
 		var types = species.types || [];
 		var otherForms = species.otherFormes || [];
+		var tierData = (window.BattleFormatsData || {})[toId(species.name)] || {};
+		var tierVal = tierData.tier || species.tier || '';
+		var isUberFormat = /uber|anything goes/i.test(fmt.name || '') || /uber|anything goes/i.test(fmt.tier || '') || /\bag\b/i.test(fmt.id || '');
 
 		var abilityHtml = '';
-		if (abilities.length) {
+		if (gen <= 1) {
+			abilityHtml = '<span class="psn-muted">Abilities did not exist in Gen 1.</span>';
+		} else if (abilities.length) {
 			abilityHtml = abilities.map(function (a) {
 				return '<div class="psn-ability">' +
 					'<div class="psn-ability-head"><b>' + esc(a.name) + '</b><span class="psn-tag">' + esc(a.label) + '</span></div>' +
-					(a.desc ? '<div class="psn-ability-desc">' + esc(a.desc.replace(/\s+/g, ' ')) + '</div>' : '') +
+					(a.desc ? '<div class="psn-ability-desc">' + esc(a.desc.replace(/\s+/g, ' ')) + '</div>' : '<div class="psn-ability-desc psn-muted">No description in Showdown data.</div>') +
 					'</div>';
 			}).join('');
+		} else {
+			abilityHtml = '<span class="psn-muted">No abilities listed.</span>';
 		}
 
 		var chainHtml = '';
@@ -1084,23 +1959,41 @@
 		}
 
 		var meta = [];
-		if (species.tier) meta.push(['Tier', species.tier]);
+		if (tierVal) meta.push(['Tier', tierVal]);
+		if (tierData.natDexTier && tierData.natDexTier !== tierVal) meta.push(['NatDex tier', tierData.natDexTier]);
 		if (species.heightm) meta.push(['Height', species.heightm + ' m']);
 		if (species.weightkg) meta.push(['Weight', species.weightkg + ' kg']);
 		if (species.eggGroups && species.eggGroups.length) meta.push(['Egg groups', species.eggGroups.join(', ')]);
 		if (species.color) meta.push(['Colour', species.color]);
-		if (species.genderRatio === undefined && !species.gender) {
-			// genderless is common, no need to state it
-		}
 		var metaHtml = meta.map(function (pair) {
 			return '<div class="psn-meta"><span>' + esc(pair[0]) + '</span><b>' + esc(pair[1]) + '</b></div>';
 		}).join('');
 
+		var toolbarHtml =
+			'<div class="psn-dex-toolbar">' +
+				'<div class="psn-dex-toolbar-main">' +
+					'<label class="psn-gen-label"><span>Generation</span>' + genSelectHtml('psn-dex-gen', state.dexGen, fmt) + '</label>' +
+					'<span class="psn-format-chip" title="Format selected on the battle screen"><i class="psn-format-dot"></i>' + esc(fmt.name) + '</span>' +
+					(state.dexGen === 'auto' ? '<span class="psn-tag">From battle select</span>' : '') +
+				'</div>' +
+				'<div class="psn-dex-toolbar-sub">' +
+					'<span class="psn-tier-pill"><i>Tier</i><b>' + esc(tierVal || '—') + '</b></span>' +
+					(isUberFormat ? '<span class="psn-dex-note">Ubers-like format selected' + (tierVal ? ' — base tier: ' + esc(tierVal) : '') + '.</span>' : '') +
+					(String(fmt.gen) !== String(gen) ? '<span class="psn-dex-note">Showing Gen ' + gen + ' info; the battle select is Gen ' + fmt.gen + '.</span>' : '') +
+				'</div>' +
+			'</div>';
+
+		var missingNote = match.missingTypes.length
+			? '<div class="psn-dex-note">' + esc(match.missingTypes.join(' and ') + (match.missingTypes.length > 1 ? ' types did not exist' : ' type did not exist') + ' in Gen ' + gen + '.') + '</div>'
+			: '';
+
 		detail.innerHTML =
+			toolbarHtml +
 			'<div class="psn-detail-hero">' +
 				'<div class="psn-sprite-wrap">' +
-					'<img class="psn-sprite" alt="' + esc(species.name) + '" src="' + esc(spriteUrl(species, true)) + '"' +
-					' onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'' + esc(spriteUrl(species, false)) + '\';}else{this.style.visibility=\'hidden\';}">' +
+					spriteImgHtml(species, state.dexSpriteAnimated ? 'animated' : 'static', 'psn-sprite', species.name) +
+					'<button type="button" class="psn-sprite-toggle" data-psn-sprite-toggle title="Switch between animated and static sprite">' +
+						(state.dexSpriteAnimated ? 'Static' : 'Animated') + '</button>' +
 				'</div>' +
 				'<div class="psn-hero-info">' +
 					'<div class="psn-hero-top"><h2 class="psn-hero-name">' + esc(species.name) + '</h2>' +
@@ -1114,17 +2007,28 @@
 					'<h3 class="psn-h3">Base stats</h3>' + statBarsHtml(species) +
 				'</section>' +
 				'<section class="psn-detail-section">' +
-					'<h3 class="psn-h3">Type matchups</h3>' +
+					'<h3 class="psn-h3">Type matchups <span class="psn-source-tag">Gen ' + gen + '</span></h3>' +
+					'<div class="psn-dex-note psn-muted">' + esc(typeGenNote(gen, state.dexGen === 'auto' || state.dexGen == null)) + '</div>' +
+					missingNote +
 					'<div class="psn-matchup-row"><span class="psn-matchup-label">Weak to</span><div class="psn-matchup-list">' + matchupChips(match.weak, 'Nothing') + '</div></div>' +
 					'<div class="psn-matchup-row"><span class="psn-matchup-label">Resists</span><div class="psn-matchup-list">' + matchupChips(match.resist, 'Nothing') + '</div></div>' +
 					'<div class="psn-matchup-row"><span class="psn-matchup-label">Immune to</span><div class="psn-matchup-list">' + matchupChips(match.immune, 'Nothing') + '</div></div>' +
 				'</section>' +
 			'</div>' +
 			'<section class="psn-detail-section">' +
-				'<h3 class="psn-h3">Abilities</h3>' +
-				'<div class="psn-abilities">' + (abilityHtml || '<span class="psn-muted">No abilities listed.</span>') + '</div>' +
+				'<h3 class="psn-h3">Pokémon Database info <span class="psn-source-tag">Pokémon Database</span></h3>' +
+				'<div id="psn-dex-info-body" class="psn-dex-info-body"></div>' +
+			'</section>' +
+			'<section class="psn-detail-section">' +
+				'<h3 class="psn-h3">Abilities <span class="psn-source-tag">Pokémon Showdown</span></h3>' +
+				'<div class="psn-abilities">' + abilityHtml + '</div>' +
+			'</section>' +
+			'<section class="psn-detail-section">' +
+				'<h3 class="psn-h3">Moves learned <span class="psn-source-tag">Gen ' + gen + '</span></h3>' +
+				'<div id="psn-dex-moves-body" class="psn-dex-moves-body"></div>' +
 			'</section>' +
 			chainHtml + formsHtml;
+		hydrateDexDetail(species, gen);
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -1135,27 +2039,44 @@
 		if (!root) return;
 		var wrap = root.querySelector('#psn-type-grid-wrap');
 		if (!wrap) return;
-		var chart = window.BattleTypeChart || {};
+		var fmt = getBattleFormatInfo();
+		var gen = resolvedTypeGen();
+		var auto = state.typeGen === 'auto' || state.typeGen == null;
+		var sel = root.querySelector('#psn-type-gen');
+		if (sel) {
+			sel.innerHTML = genOptionsHtml(state.typeGen, fmt);
+			sel.value = auto ? 'auto' : String(gen);
+		}
+		var note = root.querySelector('#psn-type-gen-note');
+		if (note) note.textContent = typeGenNote(gen, auto);
 		var html = '<table class="psn-type-table"><thead><tr>' +
 			'<th class="psn-type-corner" scope="col"><span>ATK</span><span>DEF</span></th>';
 		for (var d = 0; d < TYPES.length; d++) {
 			var def = TYPES[d];
-			html += '<th scope="col" class="psn-type-colhead' + (state.typeFocus === def ? ' is-focus' : '') + '">' +
-				'<button type="button" data-psn-deftype="' + def + '" style="--psn-badge:' + (TYPE_COLORS[def] || '#666') + '">' + def + '</button></th>';
+			var defExists = typeExistsInGen(def, gen);
+			html += '<th scope="col" class="psn-type-colhead' + (state.typeFocus === def ? ' is-focus' : '') + (defExists ? '' : ' is-missing') + '">' +
+				'<button type="button" data-psn-deftype="' + def + '" style="--psn-badge:' + (TYPE_COLORS[def] || '#666') + '"' +
+				(defExists ? '' : ' disabled title="Not in Gen ' + gen + '"') + '>' + def + '</button></th>';
 		}
 		html += '</tr></thead><tbody>';
 		for (var a = 0; a < TYPES.length; a++) {
 			var atk = TYPES[a];
-			html += '<tr><th scope="row" class="psn-type-rowhead"><span style="--psn-badge:' + (TYPE_COLORS[atk] || '#666') + '">' + atk + '</span></th>';
+			var atkExists = typeExistsInGen(atk, gen);
+			html += '<tr><th scope="row" class="psn-type-rowhead' + (atkExists ? '' : ' is-missing') + '"><span style="--psn-badge:' + (TYPE_COLORS[atk] || '#666') + '">' + atk + '</span></th>';
 			for (var b = 0; b < TYPES.length; b++) {
 				var defender = TYPES[b];
-				var row = chart[defender] || chart[String(defender).toLowerCase()];
-				var code = row && row.damageTaken ? row.damageTaken[atk] : 0;
+				var defOk = typeExistsInGen(defender, gen);
 				var cls = 'psn-type-cell';
 				var label = '';
-				if (code === 1) { cls += ' psn-cell-weak'; label = '2×'; }
-				else if (code === 2) { cls += ' psn-cell-resist'; label = '½×'; }
-				else if (code === 3) { cls += ' psn-cell-immune'; label = '0×'; }
+				if (!atkExists || !defOk) {
+					cls += ' is-missing';
+					label = '·';
+				} else {
+					var code = damageCode(atk, defender, gen);
+					if (code === 1) { cls += ' psn-cell-weak'; label = '2×'; }
+					else if (code === 2) { cls += ' psn-cell-resist'; label = '½×'; }
+					else if (code === 3) { cls += ' psn-cell-immune'; label = '0×'; }
+				}
 				if (state.typeFocus === defender) cls += ' is-focus';
 				html += '<td class="' + cls + '" data-psn-def="' + defender + '">' + label + '</td>';
 			}
@@ -1600,6 +2521,36 @@
 	var ICON_DEX = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 8h4.2M9.8 8H14" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 	var ICON_TYPES = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.6" y="1.6" width="5.2" height="5.2" fill="currentColor"/><rect x="9.2" y="1.6" width="5.2" height="5.2" fill="currentColor" opacity=".55"/><rect x="1.6" y="9.2" width="5.2" height="5.2" fill="currentColor" opacity=".55"/><rect x="9.2" y="9.2" width="5.2" height="5.2" fill="currentColor"/></svg>';
 	var ICON_SETTINGS = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4.2h12M2 8h12M2 11.8h12" stroke="currentColor" stroke-width="1.4"/><circle cx="5.2" cy="4.2" r="1.7" fill="currentColor" stroke="none"/><circle cx="10.6" cy="8" r="1.7" fill="currentColor" stroke="none"/><circle cx="7" cy="11.8" r="1.7" fill="currentColor" stroke="none"/></svg>';
+	var ICON_FULLSCREEN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+
+	function toggleFullscreen() {
+		if (hasNativeBridge()) {
+			return invokeRaw('toggle_fullscreen').then(function (on) {
+				syncFullscreenButton(!!on);
+				return !!on;
+			}).catch(function () {});
+		}
+		var doc = document;
+		if (doc.fullscreenElement) {
+			if (doc.exitFullscreen) doc.exitFullscreen().catch(function () {});
+		} else if (doc.documentElement && doc.documentElement.requestFullscreen) {
+			doc.documentElement.requestFullscreen().catch(function () {});
+		}
+		return Promise.resolve();
+	}
+
+	function syncFullscreenButton(on) {
+		var btn = document.getElementById('psn-dock-fullscreen');
+		if (!btn) return;
+		var label = btn.querySelector('span');
+		if (label) label.textContent = on ? 'Exit full' : 'Fullscreen';
+		btn.setAttribute('title', on ? 'Exit fullscreen (F11)' : 'Fullscreen (F11)');
+		btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+	}
+
+	document.addEventListener('fullscreenchange', function () {
+		syncFullscreenButton(!!document.fullscreenElement);
+	});
 
 	function ensureDock() {
 		if (state.open) return;
@@ -1618,12 +2569,17 @@
 			dock.innerHTML =
 				'<button type="button" class="psn-dock-btn" data-psn-open="dex" title="Pokédex">' + ICON_DEX + '<span>Dex</span></button>' +
 				'<button type="button" class="psn-dock-btn" data-psn-open="types" title="Type chart">' + ICON_TYPES + '<span>Types</span></button>' +
-				'<button type="button" class="psn-dock-btn" data-psn-open="settings" title="Settings">' + ICON_SETTINGS + '<span>Settings</span><span class="psn-dock-dot" id="psn-dock-update-dot" hidden></span></button>';
+				'<button type="button" class="psn-dock-btn" data-psn-open="settings" title="Settings">' + ICON_SETTINGS + '<span>Settings</span><span class="psn-dock-dot" id="psn-dock-update-dot" hidden></span></button>' +
+				'<button type="button" class="psn-dock-btn" data-psn-action="fullscreen" id="psn-dock-fullscreen" title="Fullscreen (F11)" aria-pressed="false">' + ICON_FULLSCREEN + '<span>Fullscreen</span></button>';
 			dock.addEventListener('click', function (ev) {
-				var btn = ev.target && ev.target.closest ? ev.target.closest('[data-psn-open]') : null;
+				var btn = ev.target && ev.target.closest ? ev.target.closest('[data-psn-open],[data-psn-action]') : null;
 				if (!btn) return;
 				ev.preventDefault();
 				ev.stopPropagation();
+				if (btn.getAttribute('data-psn-action') === 'fullscreen') {
+					toggleFullscreen();
+					return;
+				}
 				var tab = btn.getAttribute('data-psn-open');
 				if (tab === 'dex') api.openDex();
 				else if (tab === 'types') api.openTypes();
@@ -1795,8 +2751,7 @@
 			}).join('') + '</div>'
 			: '';
 		return '<div class="psn-hc-head">' +
-				'<img class="psn-hc-sprite" alt="" src="' + esc(spriteUrl(species, true)) + '"' +
-				' onerror="if(!this.dataset.fb){this.dataset.fb=1;this.src=\'' + esc(spriteUrl(species, false)) + '\';}else{this.style.visibility=\'hidden\';}">' +
+				spriteImgHtml(species, 'animated', 'psn-hc-sprite', '') +
 				'<div class="psn-hc-title"><div class="psn-hc-name">' + esc(species.name) +
 				'<span class="psn-hc-num">#' + String(species.num).padStart(3, '0') + '</span></div>' +
 				'<div class="psn-hc-types">' + (species.types || []).map(typeBadge).join('') + '</div></div>' +
@@ -2120,6 +3075,7 @@
 		checkForUpdates: checkForUpdates,
 		showUpdatePopup: function (release) { showUpdatePopup(release || state.updateRelease); },
 		refreshSettings: refreshSettings,
+		toggleFullscreen: toggleFullscreen,
 	};
 
 	// Apply saved native settings (zoom, motion, compact chat) right away.

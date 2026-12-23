@@ -8,6 +8,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,6 +30,73 @@ if (missing.length) {
 	console.error('The client build is incomplete. Missing:\n  ' + missing.join('\n  '));
 	console.error('Run `node build full` first (see README).');
 	process.exit(1);
+}
+
+// Ability descriptions come from the Showdown server's text data (the client
+// data file only has names and ratings). The server checkout is optional, so a
+// build without it still works but has no ability descriptions.
+const abilityTextOut = path.join(client, 'data', 'native-abilities.js');
+let abilityTextWritten = false;
+try {
+	const serverAbilityText = path.join(root, 'caches', 'pokemon-showdown', 'dist', 'data', 'text', 'abilities.js');
+	if (fs.existsSync(serverAbilityText)) {
+		const load = createRequire(import.meta.url);
+		const text = load(serverAbilityText).AbilitiesText || {};
+		const out = {};
+		for (const id of Object.keys(text)) {
+			const entry = text[id];
+			if (!entry) continue;
+			const row = { name: entry.name || '', shortDesc: entry.shortDesc || '', desc: entry.desc || '' };
+			for (const key of Object.keys(entry)) {
+				if (/^gen\d+$/.test(key)) {
+					const g = entry[key] || {};
+					row[key] = { shortDesc: g.shortDesc || '', desc: g.desc || '' };
+				}
+			}
+			out[id] = row;
+		}
+		fs.writeFileSync(abilityTextOut, 'window.BattleAbilitiesText = ' + JSON.stringify(out) + ';\n');
+		abilityTextWritten = true;
+		console.log('Wrote data/native-abilities.js (' + Object.keys(out).length + ' abilities, from Pokémon Showdown)');
+	}
+} catch (err) {
+	console.warn('Could not generate ability text from the Showdown server data: ' + err.message);
+}
+if (!abilityTextWritten) {
+	fs.writeFileSync(abilityTextOut, 'window.BattleAbilitiesText = {};\n');
+}
+
+// Move descriptions (shortDesc/desc) also live only in the Showdown server text
+// data. They are used by the Pokédex move list when a move is expanded.
+const moveTextOut = path.join(client, 'data', 'native-moves.js');
+let moveTextWritten = false;
+try {
+	const serverMoveText = path.join(root, 'caches', 'pokemon-showdown', 'dist', 'data', 'text', 'moves.js');
+	if (fs.existsSync(serverMoveText)) {
+		const load = createRequire(import.meta.url);
+		const text = load(serverMoveText).MovesText || {};
+		const out = {};
+		for (const id of Object.keys(text)) {
+			const entry = text[id];
+			if (!entry) continue;
+			const row = { name: entry.name || '', shortDesc: entry.shortDesc || '', desc: entry.desc || '' };
+			for (const key of Object.keys(entry)) {
+				if (/^gen\d+$/.test(key)) {
+					const g = entry[key] || {};
+					row[key] = { shortDesc: g.shortDesc || '', desc: g.desc || '' };
+				}
+			}
+			out[id] = row;
+		}
+		fs.writeFileSync(moveTextOut, 'window.BattleMovesText = ' + JSON.stringify(out) + ';\n');
+		moveTextWritten = true;
+		console.log('Wrote data/native-moves.js (' + Object.keys(out).length + ' moves, from Pokémon Showdown)');
+	}
+} catch (err) {
+	console.warn('Could not generate move text from the Showdown server data: ' + err.message);
+}
+if (!moveTextWritten) {
+	fs.writeFileSync(moveTextOut, 'window.BattleMovesText = {};\n');
 }
 
 // Native scripts and styles ship with the repo and are copied next to the client.
@@ -66,6 +134,8 @@ html = html
 // 4. Native UI and bootstrap run last, once the client is up.
 html = html.replace(
 	'</body></html>',
+	'\t<script defer src="/data/native-abilities.js"></script>\n' +
+	'\t<script defer src="/data/native-moves.js"></script>\n' +
 	'\t<script defer src="/native/native-shell.js"></script>\n' +
 	'\t<script defer src="/native/native-ui.js"></script>\n' +
 	'\t<script defer src="/native/bootstrap.js"></script>\n\n</body></html>'
