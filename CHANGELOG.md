@@ -2,6 +2,32 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-23
+
+### Added
+- Update popup at start (`#psn-update-popup`): compares the newest stable GitHub release with the app version, shows the version change, release name, date and short notes, with **Update now** (downloads and starts the installer) and **Not now** (saves the dismissed version). The update stays visible in Settings → Updates after **Not now**.
+- Version switcher in Settings → Updates: lists every GitHub release with **Install this version**, **Portable zip** and **Release page** buttons, plus a current-version marker and a **Reinstall current version** option.
+- Rust commands `check_updates` (GitHub releases list), `install_release` (downloads `PokemonShowdown-Setup-x64.exe` to the temp folder, starts it and closes the app), `open_url` (opens allowed GitHub/Showdown links), `get_native_settings` and `save_native_settings`.
+- Native settings stored in `settings.json`: `autoCheckUpdates`, `dismissedVersion`, `hoverStats`, `reduceMotion`, `compactChat`, `uiZoom` (clamped 70–160).
+- Settings sub-navigation with categories: Appearance, Audio, Battle, Chat, Updates and About.
+- Appearance settings: theme, UI zoom slider, reduce-motion toggle and compact-chat toggle.
+- Audio settings: mute, music volume, effects volume, notifications volume and the full sound panel button.
+- Battle settings: hover stats toggle and battle bar reset; Chat settings: compact chat and a client options shortcut.
+- Update badge dot on the Settings dock button and Settings category when an update is available.
+- Native menu item **Help → Check for updates**.
+- Full layout shell (`scripts/native-shell.js`, `scripts/native-shell.css`): forces the client's vertical-tab mode and styles it as a left app sidebar with brand block, navigation rows, tools dock and account card; Home bento dashboard with Quick Battle hero, action tiles, chat and news cards; new battle command deck with a 2×2 move grid and switch sprite cards; new chat feed/composer/userlist styling; clean geometric canvas instead of the old wallpaper.
+
+### Changed
+- Release titles on GitHub now use the format `vX.Y.Z - Pokémon Showdown! Native`.
+- `scripts/prepare-dist.mjs` copies and loads the new shell script and stylesheet before the native UI script.
+- Version bumped to `0.3.0` in `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`.
+- The Rust shell passes the full settings object in `window.__PSNATIVE__.settings` at startup.
+- `apply_theme` now keeps the other saved settings instead of resetting them.
+
+### Fixed
+- Theme changes from the menu no longer overwrite other app settings.
+- Update checks fail silently at startup, and show the error only in Settings → Updates.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

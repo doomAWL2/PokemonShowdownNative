@@ -1,0 +1,1519 @@
+/*
+ * Pokémon Showdown! native app shell (v0.3.0 layout rework)
+ * ============================================================
+ * Loaded after native-theme.css and before native-ui.css.
+ * Everything is scoped under body.psn-shell (added by native-shell.js
+ * once the client renders its vertical-tab sidebar), so the base client
+ * keeps working if the shell script is not running.
+ *
+ * Layout map:
+ *   1. Tokens + clean canvas
+ *   2. Left application sidebar (#header.header-vertical)
+ *   3. Top room bar (.mini-header)
+ *   4. Home dashboard (bento grid)
+ *   5. Chat rooms
+ *   6. Battle stage + command deck
+ *   7. Small polish for teambuilder / ladder / popups
+ *   8. Responsive rules
+ */
+
+/* =========================================================
+ * 1. Tokens + clean canvas
+ * ========================================================= */
+
+body.psn-shell {
+	--psh-sidebar: #eef2f6;
+	--psh-sidebar-2: #e3e9f0;
+	--psh-sidebar-border: #c5d0dc;
+	--psh-topbar: #f6f8fb;
+	--psh-canvas: #e9eef3;
+	--psh-canvas-glow: rgba(201, 42, 50, 0.09);
+	--psh-grid: rgba(18, 23, 29, 0.035);
+	--psh-card-shadow: rgba(18, 23, 29, 0.12);
+	--psh-sheen: rgba(255, 255, 255, 0.75);
+	--psh-overlay: rgba(247, 250, 253, 0.92);
+}
+
+body.psn-shell.dark {
+	--psh-sidebar: #0c1116;
+	--psh-sidebar-2: #121a22;
+	--psh-sidebar-border: #22303c;
+	--psh-topbar: #0d1319;
+	--psh-canvas: #0a0e13;
+	--psh-canvas-glow: rgba(240, 74, 80, 0.13);
+	--psh-grid: rgba(255, 255, 255, 0.026);
+	--psh-card-shadow: rgba(0, 0, 0, 0.42);
+	--psh-sheen: rgba(255, 255, 255, 0.035);
+	--psh-overlay: rgba(10, 14, 19, 0.92);
+}
+
+/* The client writes its photo wallpaper as an inline style on <body>.
+ * Override it with a clean geometric app canvas (longhands + !important). */
+body.psn-shell,
+body.psn-shell.dark {
+	background-color: var(--psh-canvas) !important;
+	background-image:
+		radial-gradient(1100px 520px at 82% -8%, var(--psh-canvas-glow), transparent 62%),
+		repeating-linear-gradient(135deg, var(--psh-grid) 0 1px, transparent 1px 16px) !important;
+	background-size: auto !important;
+	background-position: 0 0 !important;
+	background-repeat: repeat !important;
+	background-attachment: fixed !important;
+}
+
+/* =========================================================
+ * 2. Left application sidebar
+ * ========================================================= */
+
+@media (min-width: 701px) {
+	body.psn-shell #header.header-vertical {
+		width: 243px !important;
+	}
+}
+
+body.psn-shell #header.header-vertical {
+	display: flex !important;
+	flex-direction: column !important;
+	align-items: stretch !important;
+	padding: 0 !important;
+	background: var(--psh-sidebar) !important;
+	background-image: linear-gradient(180deg, var(--psh-sheen) 0, transparent 190px) !important;
+	border-right: 1px solid var(--psh-sidebar-border) !important;
+	box-shadow: 8px 0 26px rgba(0, 0, 0, 0.22) !important;
+	overflow: hidden !important;
+	z-index: 12;
+}
+
+/* Thin accent line at the very top of the sidebar. */
+body.psn-shell #header.header-vertical::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 3px;
+	background: linear-gradient(90deg, var(--ps-accent) 0%, var(--ps-accent) 55%, var(--ps-accent-2) 55%, var(--ps-accent-2) 100%);
+	z-index: 2;
+	pointer-events: none;
+}
+
+body.psn-shell #header.header-vertical .maintabbarbottom {
+	display: none !important;
+}
+
+/* Brand block (injected by native-shell.js) */
+body.psn-shell .psn-shell-brand {
+	order: 0;
+	flex: 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	padding: 22px 16px 17px 16px;
+	margin-top: 3px;
+	border-bottom: 1px solid var(--psh-sidebar-border);
+	position: relative;
+	z-index: 1;
+}
+
+body.psn-shell .psn-shell-mark {
+	display: block;
+	flex: 0 0 auto;
+	filter: drop-shadow(0 5px 12px rgba(240, 74, 80, 0.32));
+}
+
+body.psn-shell .psn-shell-mark svg {
+	display: block;
+}
+
+body.psn-shell .psn-shell-word {
+	display: flex;
+	flex-direction: column;
+	line-height: 1;
+	min-width: 0;
+}
+
+body.psn-shell .psn-shell-word-top {
+	font-family: var(--ps-font);
+	font-size: 7.5px;
+	font-weight: 800;
+	letter-spacing: 0.3em;
+	text-transform: uppercase;
+	color: var(--ps-muted);
+}
+
+body.psn-shell .psn-shell-word-main {
+	font-family: var(--ps-font-display);
+	font-size: 19px;
+	font-weight: 800;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+	color: var(--ps-text);
+	margin-top: 3px;
+}
+
+body.psn-shell .psn-shell-word-tag {
+	align-self: flex-start;
+	margin-top: 6px;
+	padding: 2px 5px 1px;
+	background: var(--ps-accent);
+	color: #ffffff;
+	font-family: var(--ps-font);
+	font-size: 7px;
+	font-weight: 800;
+	letter-spacing: 0.24em;
+	text-transform: uppercase;
+}
+
+/* Navigation scroll area */
+body.psn-shell #header.header-vertical .scrollable-part {
+	order: 1;
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto !important;
+	overflow-x: hidden !important;
+	position: static !important;
+	width: auto !important;
+	padding: 12px 10px 6px !important;
+}
+
+body.psn-shell #header.header-vertical .logo {
+	display: none !important;
+}
+
+/* Tab list becomes a vertical navigation menu */
+body.psn-shell #header.header-vertical .tablist {
+	display: block !important;
+	background: transparent !important;
+	border: 0 !important;
+	box-shadow: none !important;
+	padding: 0 !important;
+	margin: 0 !important;
+}
+
+body.psn-shell .header-vertical .tablist ul {
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 2px !important;
+	list-style: none !important;
+	margin: 0 0 12px !important;
+	padding: 0 !important;
+}
+
+body.psn-shell .header-vertical .tablist ul:empty {
+	display: none !important;
+}
+
+/* Section labels above room groups (pseudo-elements survive re-renders). */
+body.psn-shell .header-vertical .tablist ul + ul::before {
+	content: "Rooms";
+	display: block;
+	padding: 8px 10px 5px;
+	font-family: var(--ps-font);
+	font-size: 8px;
+	font-weight: 800;
+	letter-spacing: 0.22em;
+	text-transform: uppercase;
+	color: var(--ps-faint);
+}
+
+body.psn-shell .header-vertical .tablist ul.siderooms + ul::before,
+body.psn-shell .header-vertical .tablist ul + ul.siderooms::before {
+	content: "Explore";
+}
+
+body.psn-shell .header-vertical .tablist li {
+	position: relative !important;
+	display: block !important;
+	float: none !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	width: auto !important;
+	height: auto !important;
+}
+
+body.psn-shell .header-vertical .tablist li .button {
+	position: relative !important;
+	display: flex !important;
+	align-items: center !important;
+	gap: 10px !important;
+	box-sizing: border-box !important;
+	width: 100% !important;
+	height: 38px !important;
+	line-height: 38px !important;
+	margin: 0 !important;
+	padding: 0 34px 0 10px !important;
+	background: transparent !important;
+	background-image: none !important;
+	border: 1px solid transparent !important;
+	border-radius: 0 !important;
+	box-shadow: none !important;
+	color: var(--ps-text-2) !important;
+	text-shadow: none !important;
+	text-align: left !important;
+	font-family: var(--ps-font) !important;
+	font-size: 10.5px !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.07em !important;
+	text-transform: uppercase;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	transition: background-color 110ms ease, color 110ms ease;
+}
+
+body.psn-shell .header-vertical .tablist li .button i {
+	flex: 0 0 auto;
+	display: inline-flex !important;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	padding: 0 !important;
+	margin: 0 !important;
+	font-size: 12px !important;
+	color: var(--ps-muted);
+	opacity: 0.9;
+	background: transparent !important;
+}
+
+body.psn-shell .header-vertical .tablist li .button:hover {
+	background: var(--ps-surface-2) !important;
+	color: var(--ps-text) !important;
+}
+
+body.psn-shell .header-vertical .tablist li .button:hover i {
+	color: var(--ps-text);
+}
+
+body.psn-shell .header-vertical .tablist li .button.cur {
+	background: var(--ps-accent-soft) !important;
+	border-color: transparent !important;
+	box-shadow: inset 3px 0 0 var(--ps-accent) !important;
+	color: var(--ps-text) !important;
+}
+
+body.psn-shell .header-vertical .tablist li .button.cur i {
+	color: var(--ps-accent);
+}
+
+body.psn-shell .header-vertical .tablist li .button.notifying::after {
+	content: '';
+	position: absolute;
+	right: 12px;
+	top: 50%;
+	width: 6px;
+	height: 6px;
+	margin-top: -3px;
+	background: var(--ps-accent);
+	box-shadow: 0 0 0 2px var(--psh-sidebar);
+	pointer-events: none;
+}
+
+body.psn-shell .header-vertical .tablist li .closebutton {
+	position: absolute !important;
+	top: 50% !important;
+	right: 6px !important;
+	transform: translateY(-50%);
+	display: inline-flex !important;
+	align-items: center;
+	justify-content: center;
+	width: 22px !important;
+	height: 22px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	background: transparent !important;
+	border: 0 !important;
+	box-shadow: none !important;
+	color: var(--ps-faint) !important;
+	font-size: 11px !important;
+	line-height: 22px !important;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 100ms ease, color 100ms ease;
+}
+
+body.psn-shell .header-vertical .tablist li:hover .closebutton,
+body.psn-shell .header-vertical .tablist li .closebutton:focus-visible {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+body.psn-shell .header-vertical .tablist li .closebutton:hover {
+	color: var(--ps-accent) !important;
+	background: var(--ps-accent-soft) !important;
+}
+
+/* Tools dock (owned by native-ui.js, repositioned into the sidebar footer) */
+body.psn-shell #header.header-vertical .psn-dock {
+	order: 2;
+	position: static !important;
+	left: auto !important;
+	right: auto !important;
+	top: auto !important;
+	bottom: auto !important;
+	transform: none !important;
+	flex: 0 0 auto;
+	display: flex !important;
+	flex-direction: column !important;
+	gap: 2px !important;
+	margin: 0 !important;
+	padding: 9px 10px 4px !important;
+	background: transparent !important;
+	box-shadow: none !important;
+	border: 0 !important;
+	border-top: 1px solid var(--psh-sidebar-border) !important;
+}
+
+body.psn-shell #header.header-vertical .psn-dock::before {
+	content: "Tools";
+	display: block;
+	padding: 3px 10px 5px;
+	font-family: var(--ps-font);
+	font-size: 8px;
+	font-weight: 800;
+	letter-spacing: 0.22em;
+	text-transform: uppercase;
+	color: var(--ps-faint);
+}
+
+body.psn-shell #header.header-vertical .psn-dock .psn-dock-btn {
+	flex: 0 0 auto !important;
+	justify-content: flex-start !important;
+	gap: 10px !important;
+	height: 34px !important;
+	padding: 0 10px !important;
+	background: transparent !important;
+	border: 1px solid transparent !important;
+	border-radius: 0 !important;
+	color: var(--ps-text-2) !important;
+	font-family: var(--ps-font) !important;
+	font-size: 10.5px !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.07em !important;
+	text-transform: uppercase;
+}
+
+body.psn-shell #header.header-vertical .psn-dock .psn-dock-btn span {
+	display: inline !important;
+}
+
+body.psn-shell #header.header-vertical .psn-dock .psn-dock-btn svg {
+	width: 16px !important;
+	height: 16px !important;
+	color: var(--ps-muted);
+}
+
+body.psn-shell #header.header-vertical .psn-dock .psn-dock-btn:hover {
+	background: var(--ps-surface-2) !important;
+	color: var(--ps-text) !important;
+	box-shadow: none !important;
+}
+
+body.psn-shell #header.header-vertical .psn-dock .psn-dock-btn:hover svg {
+	color: var(--ps-accent-2);
+}
+
+body.psn-shell #header.header-vertical .psn-dock .psn-dock-btn:active {
+	background: var(--ps-accent) !important;
+	color: #ffffff !important;
+}
+
+/* Account card at the bottom */
+body.psn-shell #header.header-vertical .userbar {
+	order: 3;
+	flex: 0 0 auto;
+	position: static !important;
+	left: auto !important;
+	right: auto !important;
+	top: auto !important;
+	bottom: auto !important;
+	display: flex !important;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: auto !important;
+	margin: 0 10px 12px !important;
+	padding: 9px 10px !important;
+	background: var(--psh-sidebar-2) !important;
+	border: 1px solid var(--psh-sidebar-border) !important;
+	border-left: 3px solid var(--ps-accent-2) !important;
+	color: var(--ps-text);
+	word-wrap: normal;
+}
+
+body.psn-shell #header.header-vertical .userbar > div {
+	float: none !important;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+body.psn-shell #header.header-vertical .userbar .username {
+	font-family: var(--ps-font);
+	font-size: 10.5px;
+	font-weight: 700;
+	max-width: 120px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-shadow: none !important;
+}
+
+body.psn-shell #header.header-vertical .userbar .button {
+	height: 28px !important;
+	line-height: 26px !important;
+	padding: 0 8px !important;
+	background: var(--ps-surface-2) !important;
+	border: 1px solid var(--ps-border) !important;
+	border-radius: 0 !important;
+	box-shadow: none !important;
+	color: var(--ps-text-2) !important;
+	text-shadow: none !important;
+	font-family: var(--ps-font) !important;
+	font-size: 8.5px !important;
+	font-weight: 800 !important;
+	letter-spacing: 0.08em !important;
+	text-transform: uppercase;
+}
+
+body.psn-shell #header.header-vertical .userbar .button:hover {
+	background: var(--ps-surface-3) !important;
+	color: var(--ps-text) !important;
+}
+
+body.psn-shell #header.header-vertical .userbar button.icon {
+	display: inline-flex !important;
+	align-items: center;
+	justify-content: center;
+	width: 28px !important;
+	height: 28px !important;
+	padding: 0 !important;
+	margin: 0 !important;
+	background: var(--ps-surface-2) !important;
+	border: 1px solid var(--ps-border) !important;
+	color: var(--ps-text-2) !important;
+}
+
+body.psn-shell #header.header-vertical .userbar button.icon:hover {
+	border-color: var(--ps-accent) !important;
+	color: var(--ps-accent) !important;
+}
+
+body.psn-shell #header.header-vertical .userbar button.icon i {
+	margin: 0 !important;
+	font-size: 12px;
+}
+
+/* =========================================================
+ * 3. Top room bar (.mini-header)
+ * ========================================================= */
+
+body.psn-shell .mini-header {
+	height: 30px !important;
+	line-height: 30px !important;
+	background: var(--psh-topbar) !important;
+	border-bottom: 1px solid var(--ps-border) !important;
+	box-shadow: none !important;
+	color: var(--ps-text-2);
+}
+
+body.psn-shell .mini-header-room {
+	font-family: var(--ps-font);
+	font-size: 9px;
+	font-weight: 800;
+	letter-spacing: 0.16em;
+	text-transform: uppercase;
+	color: var(--ps-text);
+}
+
+body.psn-shell .mini-header-room i {
+	color: var(--ps-accent);
+	margin-right: 6px;
+}
+
+body.psn-shell .mini-header-left,
+body.psn-shell .mini-header-right {
+	background: transparent !important;
+	border: 0 !important;
+	box-shadow: none !important;
+	color: var(--ps-text-2) !important;
+	text-shadow: none !important;
+	font-family: var(--ps-font);
+	font-size: 9.5px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+}
+
+/* =========================================================
+ * 4. Home dashboard (bento grid)
+ * ========================================================= */
+
+/* The client hides inactive rooms with an inline display:none. Keep that. */
+body.psn-shell #room-[style*="display: none"],
+body.psn-shell #room-[style*="display:none"] {
+	display: none !important;
+}
+
+body.psn-shell #room- {
+	display: grid !important;
+	grid-template-columns: minmax(0, 1fr) 340px;
+	align-items: start;
+	align-content: start;
+	background: transparent !important;
+	border-left: 0 !important;
+}
+
+body.psn-shell #room- .mainmenu-mini-windows {
+	grid-column: 2;
+	grid-row: 1;
+	position: static !important;
+	left: auto !important;
+	top: auto !important;
+	width: auto !important;
+	min-height: 0 !important;
+	padding: 26px 28px 26px 0 !important;
+}
+
+body.psn-shell #room- .mainmenu {
+	grid-column: 1;
+	grid-row: 1;
+	position: static !important;
+	top: auto !important;
+	min-height: 0 !important;
+	display: grid !important;
+	grid-template-columns: repeat(12, minmax(0, 1fr)) !important;
+	gap: 14px !important;
+	align-items: start;
+	padding: 26px 20px 30px 28px !important;
+	margin: 0 !important;
+}
+
+/* Let the left column's cards become direct grid items. */
+body.psn-shell #room- .mainmenu-left {
+	display: contents !important;
+	padding: 0 !important;
+	width: auto !important;
+}
+
+body.psn-shell #room- .mainmenu-right {
+	grid-column: span 5;
+	position: static !important;
+	top: auto !important;
+	right: auto !important;
+	width: auto !important;
+	padding: 0 !important;
+}
+
+/* Card rows */
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child {
+	grid-column: span 7;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:has(a.mainmenu2) {
+	grid-column: span 5;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:has(a.mainmenu5) {
+	grid-column: span 7;
+}
+
+body.psn-shell #room- .mainmenu-footer {
+	grid-column: 1 / -1;
+	position: static !important;
+	padding: 8px 2px 0 !important;
+	margin: 0 !important;
+	text-shadow: none !important;
+	color: var(--ps-muted) !important;
+}
+
+/* Base card look for every Home card */
+body.psn-shell #room- .mainmenu .menugroup,
+body.psn-shell #room- .mainmenu form.menugroup {
+	position: relative !important;
+	align-self: stretch !important;
+	box-sizing: border-box !important;
+	min-height: 0 !important;
+	width: auto !important;
+	max-width: none !important;
+	padding: 42px 15px 15px !important;
+	margin: 0 !important;
+	text-align: left !important;
+	background: var(--ps-panel) !important;
+	background-image: none !important;
+	border: 1px solid var(--ps-border) !important;
+	border-radius: 0 !important;
+	box-shadow: 0 12px 30px var(--psh-card-shadow), inset 0 1px 0 var(--psh-sheen) !important;
+	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%) !important;
+	color: var(--ps-text) !important;
+}
+
+body.psn-shell #room- .mainmenu .menugroup .label {
+	width: 100% !important;
+	max-width: none !important;
+	margin: 0 0 4px !important;
+	text-align: left !important;
+}
+
+body.psn-shell #room- .mainmenu .menugroup .label .textbox,
+body.psn-shell #room- .mainmenu .menugroup .label .button {
+	width: 100% !important;
+	max-width: none !important;
+}
+
+body.psn-shell #room- .mainmenu .menugroup::before {
+	position: absolute;
+	top: 15px;
+	left: 14px;
+	font-family: var(--ps-font);
+	font-size: 8px;
+	font-weight: 800;
+	letter-spacing: 0.22em;
+	text-transform: uppercase;
+	color: var(--ps-muted);
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:nth-child(1)::before {
+	content: "Quick Battle";
+	color: var(--ps-accent-text);
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:has(a.mainmenu2)::before {
+	content: "Play";
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:has(a.mainmenu5)::before {
+	content: "Community";
+}
+
+body.psn-shell #room- .mainmenu-right .menugroup::before {
+	content: "Chat";
+}
+
+/* Hero: Quick Battle */
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child {
+	padding: 46px 22px 22px !important;
+	border-top: 3px solid var(--ps-accent) !important;
+	background-color: var(--ps-panel) !important;
+	background-image:
+		radial-gradient(520px 220px at 100% 0%, var(--ps-accent-soft), transparent 70%),
+		repeating-linear-gradient(135deg, var(--ps-hatch) 0 1px, transparent 1px 12px) !important;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child p {
+	margin: 0 0 8px !important;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .formatselect,
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .teamselect {
+	display: block;
+	width: 100% !important;
+	max-width: none !important;
+	box-sizing: border-box;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .formatselect {
+	height: 42px !important;
+	min-height: 42px !important;
+	padding: 0 12px !important;
+	background: var(--ps-surface-2) !important;
+	border: 1px solid var(--ps-border) !important;
+	color: var(--ps-text) !important;
+	font-family: var(--ps-font-display) !important;
+	font-size: 10.5pt !important;
+	font-weight: 700 !important;
+	text-align: left;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .formatselect:hover {
+	border-color: var(--ps-border-2) !important;
+	background: var(--ps-surface-3) !important;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .teamselect {
+	height: 54px !important;
+	min-height: 54px !important;
+	margin-top: 8px;
+	padding: 0 6px !important;
+	background: var(--ps-surface-2) !important;
+	border: 1px solid var(--ps-border) !important;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .teamselect .team {
+	width: 100% !important;
+	margin: 0 !important;
+}
+
+/* Hero primary action */
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .mainmenu.button.big {
+	width: 100% !important;
+	height: 62px !important;
+	margin-top: 6px !important;
+	padding: 0 26px !important;
+	background: var(--ps-accent) !important;
+	background-image: linear-gradient(100deg, var(--ps-accent), #a51f27) !important;
+	border: 0 !important;
+	box-shadow: 0 5px 0 #7d141b, 0 16px 26px rgba(0, 0, 0, 0.26) !important;
+	color: #ffffff !important;
+	font-size: 13pt !important;
+	font-weight: 800 !important;
+	letter-spacing: 0.08em !important;
+	text-align: left !important;
+	clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%) !important;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .mainmenu.button.big small {
+	color: rgba(255, 255, 255, 0.78) !important;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .mainmenu.button.big::after {
+	color: rgba(255, 255, 255, 0.85) !important;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .mainmenu.button.big:hover {
+	background-image: linear-gradient(100deg, #f25d63, #b3232c) !important;
+	transform: translateY(-1px);
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .mainmenu.button.big:active {
+	transform: translateY(3px);
+	box-shadow: 0 2px 0 #7d141b !important;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .mainmenu.button.big.disabled {
+	background: var(--ps-surface-2) !important;
+	background-image: none !important;
+	color: var(--ps-faint) !important;
+	box-shadow: none !important;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:first-child .mainmenu.button.big.disabled small {
+	color: var(--ps-faint) !important;
+}
+
+/* Link tile groups */
+body.psn-shell #room- .mainmenu .menugroup > p {
+	display: flex !important;
+	margin: 0 !important;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:has(a.mainmenu2),
+body.psn-shell #room- .mainmenu-left > .menugroup:has(a.mainmenu5) {
+	display: grid !important;
+	grid-template-columns: minmax(0, 1fr) !important;
+	gap: 7px !important;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:has(a.mainmenu2) {
+	grid-template-rows: repeat(3, minmax(0, 1fr)) !important;
+}
+
+body.psn-shell #room- .mainmenu-left > .menugroup:has(a.mainmenu5) {
+	grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+	grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+}
+
+body.psn-shell #room- .mainmenu .mainmenu.button {
+	display: flex !important;
+	align-items: center !important;
+	box-sizing: border-box !important;
+	flex: 1 1 auto;
+	width: 100% !important;
+	height: auto !important;
+	min-height: 44px !important;
+	margin: 0 !important;
+	padding: 0 26px 0 12px !important;
+	background: var(--ps-surface-2) !important;
+	background-image: none !important;
+	border: 1px solid var(--ps-border) !important;
+	border-left: 4px solid var(--mm, var(--ps-accent)) !important;
+	border-radius: 0 !important;
+	box-shadow: none !important;
+	clip-path: none !important;
+	color: var(--ps-text) !important;
+	font-family: var(--ps-font-display) !important;
+	font-size: 9.5pt !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.02em !important;
+	text-align: left !important;
+	text-shadow: none !important;
+	transition: background-color 100ms ease, border-color 100ms ease, transform 100ms ease;
+}
+
+body.psn-shell #room- .mainmenu .mainmenu.button::after {
+	right: 10px;
+	color: var(--mm, var(--ps-muted));
+	opacity: 0.7;
+}
+
+body.psn-shell #room- .mainmenu .mainmenu.button:hover {
+	background: var(--ps-surface-3) !important;
+	border-color: var(--mm, var(--ps-border-2)) !important;
+	border-left-color: var(--mm, var(--ps-accent)) !important;
+	color: var(--ps-text) !important;
+	transform: translateX(2px);
+}
+
+body.psn-shell #room- .mainmenu .mainmenu.button.disabled,
+body.psn-shell #room- .mainmenu .mainmenu.button.disabled:hover {
+	background: var(--ps-surface-2) !important;
+	border-color: var(--ps-border) !important;
+	border-left-color: var(--ps-border) !important;
+	color: var(--ps-faint) !important;
+	transform: none;
+}
+
+/* Chat tile accent colour */
+body.psn-shell #room- .mainmenu-right .mainmenu.button {
+	--mm: var(--ps-accent-2);
+}
+
+/* News card in the right column */
+body.psn-shell #room- .mainmenu-mini-windows .mini-window {
+	background: var(--ps-panel) !important;
+	border: 1px solid var(--ps-border) !important;
+	box-shadow: 0 12px 30px var(--psh-card-shadow) !important;
+	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
+}
+
+body.psn-shell #room- .mainmenu-mini-windows .mini-window-header {
+	background: var(--ps-surface-2) !important;
+	border-bottom: 1px solid var(--ps-border) !important;
+	color: var(--ps-text) !important;
+	font-family: var(--ps-font) !important;
+	font-size: 8px !important;
+	font-weight: 800 !important;
+	letter-spacing: 0.22em !important;
+	text-transform: uppercase;
+}
+
+body.psn-shell #room- .mainmenu-mini-windows .mini-window-contents {
+	background: var(--ps-panel) !important;
+}
+
+body.psn-shell #room- .mainmenu-mini-windows .mini-window-contents .readable-bg {
+	background: transparent !important;
+	padding: 12px 14px !important;
+}
+
+body.psn-shell #room- .mainmenu-footer a,
+body.psn-shell #room- .mainmenu-footer button {
+	color: var(--ps-muted) !important;
+	text-shadow: none !important;
+	font-family: var(--ps-font);
+	font-size: 8pt;
+}
+
+body.psn-shell #room- .mainmenu-footer a:hover,
+body.psn-shell #room- .mainmenu-footer button:hover {
+	color: var(--ps-accent-text) !important;
+}
+
+/* =========================================================
+ * 5. Chat rooms
+ * ========================================================= */
+
+body.psn-shell .ps-room.ps-room-light,
+body.psn-shell .ps-room-light {
+	background: transparent !important;
+}
+
+body.psn-shell .ps-room .chat-log {
+	background: var(--ps-chat-bg) !important;
+	border-left: 0 !important;
+	bottom: 58px !important;
+}
+
+body.psn-shell .chat-log .inner {
+	padding: 18px 18px 10px 18px !important;
+}
+
+body.psn-shell .chat-log .chat,
+body.psn-shell .chat-log .notice {
+	display: block;
+	padding: 4px 10px !important;
+	margin: 1px 0 !important;
+	border-left: 2px solid transparent;
+	line-height: 1.5 !important;
+	transition: background-color 80ms ease, border-color 80ms ease;
+}
+
+body.psn-shell .chat-log .chat:hover {
+	background: var(--ps-surface-2) !important;
+	border-left-color: var(--ps-border-2);
+}
+
+body.psn-shell .chat-log .chat.highlighted {
+	background: var(--ps-accent-soft) !important;
+	border-left-color: var(--ps-accent);
+}
+
+body.psn-shell .chat-log .chat.mine {
+	background: var(--ps-accent-soft) !important;
+	border-left-color: var(--ps-accent-2);
+}
+
+body.psn-shell .chat-log .chat > strong {
+	font-family: var(--ps-font-display);
+	font-weight: 700;
+	letter-spacing: 0.01em;
+}
+
+/* User list panel */
+body.psn-shell .userlist {
+	background: var(--ps-panel) !important;
+	border-right: 1px solid var(--ps-border) !important;
+}
+
+body.psn-shell .userlist-count {
+	text-align: left !important;
+	padding: 10px 12px 8px !important;
+	margin-bottom: 4px;
+	border-bottom: 1px solid var(--ps-border);
+}
+
+body.psn-shell .userlist-count small {
+	font-family: var(--ps-font);
+	font-size: 8px;
+	font-weight: 800;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	color: var(--ps-muted);
+}
+
+body.psn-shell .userlist ul {
+	padding: 0 6px 10px !important;
+}
+
+body.psn-shell .userlist li {
+	font-family: var(--ps-font) !important;
+}
+
+body.psn-shell .userlist li button {
+	height: 26px !important;
+	line-height: 26px !important;
+	padding: 0 6px !important;
+	border-radius: 0 !important;
+	font-family: var(--ps-font) !important;
+	font-size: 9pt !important;
+}
+
+body.psn-shell .userlist li button:hover {
+	background: var(--ps-surface-2) !important;
+}
+
+body.psn-shell .userlist li.cur,
+body.psn-shell .userlist li.cur button,
+body.psn-shell .userlist li.cur button:hover {
+	background: var(--ps-accent-soft) !important;
+}
+
+/* Composer */
+body.psn-shell .chat-log-add {
+	box-sizing: border-box !important;
+	background: var(--ps-panel) !important;
+	border-top: 1px solid var(--ps-border) !important;
+	padding: 10px 12px !important;
+	min-height: 58px !important;
+}
+
+body.psn-shell .chatbox {
+	display: flex !important;
+	align-items: center;
+	gap: 8px;
+	margin: 0 !important;
+	padding: 0 !important;
+}
+
+body.psn-shell .chatbox label {
+	display: none !important;
+}
+
+body.psn-shell .chatbox .textbox,
+body.psn-shell .chatbox pre.textbox {
+	flex: 1 1 auto;
+	box-sizing: border-box;
+	width: auto !important;
+	min-height: 34px !important;
+	padding: 8px 12px !important;
+	background: var(--ps-surface-2) !important;
+	border: 1px solid var(--ps-border) !important;
+	border-radius: 0 !important;
+	box-shadow: none !important;
+	color: var(--ps-text) !important;
+	font-family: var(--ps-font) !important;
+	font-size: 10pt !important;
+}
+
+body.psn-shell .chatbox .textbox:focus,
+body.psn-shell .chatbox pre.textbox:focus {
+	border-color: var(--ps-focus) !important;
+	background: var(--ps-surface) !important;
+	box-shadow: 0 0 0 1px var(--ps-focus) !important;
+}
+
+body.psn-shell .chatbox::after {
+	content: "SEND \21B5";
+	flex: 0 0 auto;
+	padding: 8px 9px 7px;
+	border: 1px solid var(--ps-border);
+	color: var(--ps-faint);
+	font-family: var(--ps-font);
+	font-size: 7.5px;
+	font-weight: 800;
+	letter-spacing: 0.14em;
+	white-space: nowrap;
+}
+
+/* =========================================================
+ * 6. Battle stage + command deck
+ * ========================================================= */
+
+body.psn-shell .psn-battle-room {
+	background: transparent !important;
+}
+
+body.psn-shell .ps-room .battle-log {
+	background: var(--ps-chat-bg) !important;
+	border-left: 1px solid var(--ps-border) !important;
+}
+
+body.psn-shell .ps-room .battle-log .inner {
+	padding: 18px 16px 10px 16px !important;
+}
+
+body.psn-shell .battle-log .battle-history {
+	padding: 1px 0;
+}
+
+body.psn-shell .battle-log .turn {
+	display: inline-block;
+	margin: 10px 0 4px;
+	padding: 2px 8px;
+	background: var(--ps-surface-2);
+	border: 1px solid var(--ps-border);
+	color: var(--ps-accent-text) !important;
+}
+
+/* The deck: moves + switches together */
+body.psn-shell .battle-controls {
+	box-sizing: border-box !important;
+	background: var(--ps-panel) !important;
+	background-image: linear-gradient(180deg, var(--ps-surface-2) 0, var(--ps-panel) 90px) !important;
+	border: 1px solid var(--ps-border) !important;
+	border-top: 3px solid var(--ps-accent) !important;
+	box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3) !important;
+	padding: 12px 14px 14px !important;
+}
+
+body.psn-shell .battle-controls::before {
+	content: "Command Deck";
+	display: block;
+	margin-bottom: 4px;
+	font-family: var(--ps-font);
+	font-size: 7.5px;
+	font-weight: 800;
+	letter-spacing: 0.24em;
+	text-transform: uppercase;
+	color: var(--ps-faint);
+}
+
+body.psn-shell .battle-controls .inline-controls {
+	border-top: 0 !important;
+	margin-top: 0 !important;
+	padding-top: 0 !important;
+}
+
+body.psn-shell .battle-controls p {
+	margin: 0 0 6px !important;
+	padding: 0 !important;
+}
+
+body.psn-shell .battle-controls .whatdo {
+	margin: 0 0 4px !important;
+	padding: 0 !important;
+	font-family: var(--ps-font);
+	font-size: 9.5pt !important;
+	line-height: 1.6 !important;
+	color: var(--ps-text-2) !important;
+}
+
+body.psn-shell .battle-controls .whatdo strong {
+	color: var(--ps-text);
+	font-family: var(--ps-font-display);
+	font-weight: 700;
+}
+
+body.psn-shell .battle-controls .whatdo .button {
+	height: 24px;
+	padding: 0 7px;
+	font-size: 8px;
+}
+
+body.psn-shell .battle-controls .movecontrols,
+body.psn-shell .battle-controls .switchcontrols {
+	width: auto !important;
+	max-width: none !important;
+	margin: 0 !important;
+}
+
+body.psn-shell .moveselect,
+body.psn-shell .switchselect,
+body.psn-shell .shiftselect {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 10px 0 6px !important;
+	margin: 0 !important;
+	font-family: var(--ps-font) !important;
+	font-size: 8px !important;
+	font-style: normal !important;
+	font-weight: 800 !important;
+	letter-spacing: 0.2em !important;
+	text-transform: uppercase;
+}
+
+body.psn-shell .moveselect::after,
+body.psn-shell .switchselect::after,
+body.psn-shell .shiftselect::after {
+	content: '';
+	flex: 1 1 auto;
+	height: 1px;
+	background: var(--ps-border);
+}
+
+/* Moves: 2 x 2 grid of large tiles */
+body.psn-shell .battle-controls .movemenu {
+	display: grid !important;
+	grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+	gap: 8px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+}
+
+body.psn-shell .battle-controls .movemenu:after {
+	display: none !important;
+}
+
+body.psn-shell .battle-controls .movemenu > p,
+body.psn-shell .battle-controls .movemenu > .megaevo-box {
+	grid-column: 1 / -1;
+}
+
+body.psn-shell .battle-controls .movebutton {
+	float: none !important;
+	position: relative !important;
+	display: block !important;
+	box-sizing: border-box !important;
+	width: auto !important;
+	min-width: 0 !important;
+	height: auto !important;
+	min-height: 70px !important;
+	margin: 0 !important;
+	padding: 11px 12px 25px 14px !important;
+	background-color: var(--ps-surface-2) !important;
+	background-image: linear-gradient(135deg, color-mix(in srgb, var(--mv-accent, #888888) 22%, transparent), transparent 72%) !important;
+	border: 1px solid var(--ps-border) !important;
+	border-left: 5px solid var(--mv-accent, var(--ps-border-2)) !important;
+	border-radius: 0 !important;
+	box-shadow: 0 2px 0 var(--ps-shadow) !important;
+	color: var(--ps-text) !important;
+	font-family: var(--ps-font-display) !important;
+	font-size: 11pt !important;
+	font-weight: 700 !important;
+	line-height: 1.25 !important;
+	letter-spacing: 0.01em !important;
+	text-align: left !important;
+	text-shadow: none !important;
+	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+	transition: background-color 90ms ease, border-color 90ms ease, transform 90ms ease;
+}
+
+body.psn-shell .battle-controls .movebutton br {
+	display: none !important;
+}
+
+body.psn-shell .battle-controls .movebutton:hover {
+	background-color: var(--ps-surface-3) !important;
+	border-color: var(--mv-accent, var(--ps-border-2)) !important;
+	border-left-color: var(--mv-accent, var(--ps-accent)) !important;
+	transform: translateY(-1px);
+}
+
+body.psn-shell .battle-controls .movebutton:active,
+body.psn-shell .battle-controls .movebutton.pressed {
+	transform: translateY(1px);
+	box-shadow: inset 0 2px 0 var(--ps-shadow) !important;
+}
+
+body.psn-shell .battle-controls .movebutton.disabled,
+body.psn-shell .battle-controls .movebutton:disabled {
+	background-image: none !important;
+	border-color: var(--ps-border) !important;
+	border-left-color: var(--ps-border) !important;
+	color: var(--ps-faint) !important;
+	box-shadow: none !important;
+	opacity: 0.62;
+	transform: none;
+}
+
+body.psn-shell .battle-controls .movebutton small {
+	font-family: var(--ps-font) !important;
+	font-size: 7.5pt !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.08em !important;
+	text-transform: uppercase;
+}
+
+body.psn-shell .battle-controls .movebutton small.type {
+	position: absolute !important;
+	left: 14px !important;
+	bottom: 8px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	color: var(--mv-accent, var(--ps-muted)) !important;
+}
+
+body.psn-shell .battle-controls .movebutton small.pp {
+	position: absolute !important;
+	right: 12px !important;
+	bottom: 8px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+	color: var(--ps-muted) !important;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Switch / team preview: grid of sprite cards */
+body.psn-shell .battle-controls .switchmenu {
+	display: grid !important;
+	grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+	gap: 6px !important;
+	margin: 0 !important;
+	padding: 0 !important;
+}
+
+body.psn-shell .battle-controls .switchmenu:after {
+	display: none !important;
+}
+
+body.psn-shell .battle-controls .switchmenu > .movewarning {
+	grid-column: 1 / -1;
+}
+
+body.psn-shell .battle-controls .switchmenu button {
+	float: none !important;
+	position: relative !important;
+	display: block !important;
+	box-sizing: border-box !important;
+	width: auto !important;
+	min-width: 0 !important;
+	height: 46px !important;
+	min-height: 46px !important;
+	margin: 0 !important;
+	padding: 6px 6px 11px 46px !important;
+	background: var(--ps-surface-2) !important;
+	background-image: none !important;
+	border: 1px solid var(--ps-border) !important;
+	border-left: 3px solid var(--ps-accent-2) !important;
+	border-radius: 0 !important;
+	box-shadow: 0 2px 0 var(--ps-shadow) !important;
+	color: var(--ps-text) !important;
+	font-family: var(--ps-font) !important;
+	font-size: 8.5pt !important;
+	font-weight: 700 !important;
+	line-height: 1.85 !important;
+	text-align: left !important;
+	text-shadow: none !important;
+	white-space: nowrap !important;
+	overflow: hidden !important;
+	text-overflow: ellipsis !important;
+	transition: background-color 90ms ease, border-color 90ms ease;
+}
+
+body.psn-shell .battle-controls .switchmenu button:hover {
+	background: var(--ps-surface-3) !important;
+	border-color: var(--ps-border-2) !important;
+	border-left-color: var(--ps-accent-2) !important;
+	color: var(--ps-text) !important;
+}
+
+body.psn-shell .battle-controls .switchmenu button.disabled,
+body.psn-shell .battle-controls .switchmenu button:disabled {
+	background: var(--ps-surface-2) !important;
+	border-color: var(--ps-border) !important;
+	border-left-color: var(--ps-border) !important;
+	color: var(--ps-faint) !important;
+	box-shadow: none !important;
+	opacity: 0.6;
+}
+
+body.psn-shell .battle-controls .switchmenu button .picon {
+	position: absolute !important;
+	left: 3px !important;
+	top: 50% !important;
+	float: none !important;
+	margin: 0 !important;
+	transform: translateY(-50%) scale(0.88);
+	transform-origin: left center;
+	opacity: 1 !important;
+	pointer-events: none;
+}
+
+body.psn-shell .battle-controls .switchmenu button .hpbar {
+	position: absolute !important;
+	left: 46px !important;
+	right: 8px !important;
+	bottom: 6px !important;
+	width: auto !important;
+	height: 3px !important;
+	border: 0 !important;
+	border-radius: 0 !important;
+	background: var(--ps-surface-3) !important;
+	opacity: 1 !important;
+}
+
+body.psn-shell .battle-controls .switchmenu button .hpbar span {
+	display: block;
+	height: 3px !important;
+	border: 0 !important;
+	border-radius: 0 !important;
+	background: #23b36b;
+}
+
+body.psn-shell .battle-controls .switchmenu button .hpbar-yellow span {
+	background: #d9a91f;
+}
+
+body.psn-shell .battle-controls .switchmenu button .hpbar-red span {
+	background: #e5484d;
+}
+
+body.psn-shell .battle-controls .switchmenu button .status {
+	right: 5px !important;
+	bottom: 12px !important;
+	border: 0 !important;
+	border-radius: 0 !important;
+	width: 6px !important;
+	height: 6px !important;
+}
+
+/* Gimmick toggles under the move grid */
+body.psn-shell .battle-controls .megaevo-box {
+	padding-top: 6px !important;
+	text-align: left !important;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+body.psn-shell .battle-controls .megaevo {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	width: auto !important;
+	margin: 0 !important;
+	padding: 5px 10px !important;
+	font-size: 8.5pt !important;
+}
+
+/* Battle chat box */
+body.psn-shell .ps-room .battle-log-add {
+	background: var(--ps-panel) !important;
+	border-top: 1px solid var(--ps-border) !important;
+}
+
+/* =========================================================
+ * 7. Small polish for teambuilder / ladder / popups
+ * ========================================================= */
+
+body.psn-shell .pad {
+	color: var(--ps-text);
+}
+
+body.psn-shell .roomlist .blocklink {
+	display: block;
+	padding: 9px 10px !important;
+	margin: 4px 0 !important;
+	background: var(--ps-panel) !important;
+	border: 1px solid var(--ps-border) !important;
+	border-left: 3px solid transparent !important;
+	border-radius: 0 !important;
+	color: var(--ps-text) !important;
+	text-decoration: none;
+	transition: background-color 90ms ease, border-color 90ms ease;
+}
+
+body.psn-shell .roomlist .blocklink:hover {
+	background: var(--ps-surface-2) !important;
+	border-left-color: var(--ps-accent-2) !important;
+}
+
+body.psn-shell .roomlist .blocklink strong {
+	font-family: var(--ps-font-display);
+	font-weight: 700;
+	color: var(--ps-text);
+}
+
+body.psn-shell .roomlist .blocklink small {
+	color: var(--ps-muted);
+}
+
+body.psn-shell .ps-popup .buttonbar .button,
+body.psn-shell .ps-popup .button {
+	letter-spacing: 0.04em;
+}
+
+/* =========================================================
+ * 8. Responsive rules
+ * ========================================================= */
+
+/* Below ~1240px the news column moves above the dashboard. */
+@media (max-width: 1240px) {
+	body.psn-shell #room- {
+		grid-template-columns: minmax(0, 1fr) !important;
+	}
+	body.psn-shell #room- .mainmenu {
+		grid-column: 1 !important;
+		grid-row: 2 !important;
+		padding: 8px 20px 26px !important;
+	}
+	body.psn-shell #room- .mainmenu-mini-windows {
+		grid-column: 1 !important;
+		grid-row: 1 !important;
+		padding: 20px 20px 6px !important;
+	}
+}
+
+/* Narrow dashboard: cards stack. */
+@media (max-width: 1040px) {
+	body.psn-shell #room- .mainmenu-left > .menugroup:first-child,
+	body.psn-shell #room- .mainmenu-left > .menugroup:has(a.mainmenu2),
+	body.psn-shell #room- .mainmenu-left > .menugroup:has(a.mainmenu5),
+	body.psn-shell #room- .mainmenu-right {
+		grid-column: 1 / -1 !important;
+	}
+	body.psn-shell .battle-controls .switchmenu {
+		grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+	}
+}
+
+/* Smallest supported width: one move per row. */
+@media (max-width: 760px) {
+	body.psn-shell .battle-controls .movemenu {
+		grid-template-columns: minmax(0, 1fr) !important;
+	}
+	body.psn-shell .battle-controls .switchmenu {
+		grid-template-columns: minmax(0, 1fr) !important;
+	}
+}
+
+/* Narrow mode hides the sidebar (client scrolls it away); undo the
+ * fixed sidebar width so the mobile layout keeps working. */
+@media (max-width: 700px) {
+	body.psn-shell #header.header-vertical {
+		box-shadow: none !important;
+	}
+	body.psn-shell .chatbox::after {
+		display: none;
+	}
+}

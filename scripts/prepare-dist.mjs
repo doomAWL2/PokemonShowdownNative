@@ -34,6 +34,8 @@ if (missing.length) {
 // Native scripts and styles ship with the repo and are copied next to the client.
 fs.mkdirSync(path.join(client, 'native'), { recursive: true });
 fs.copyFileSync(path.join(root, 'scripts', 'native-bootstrap.js'), path.join(client, 'native', 'bootstrap.js'));
+fs.copyFileSync(path.join(root, 'scripts', 'native-shell.js'), path.join(client, 'native', 'native-shell.js'));
+fs.copyFileSync(path.join(root, 'scripts', 'native-shell.css'), path.join(client, 'style', 'native-shell.css'));
 fs.copyFileSync(path.join(root, 'scripts', 'native-ui.js'), path.join(client, 'native', 'native-ui.js'));
 fs.copyFileSync(path.join(root, 'scripts', 'native-ui.css'), path.join(client, 'style', 'native-ui.css'));
 
@@ -44,6 +46,7 @@ html = html.replace(
 	'<link rel="stylesheet" href="/style/teambuilder.css?" />',
 	'<link rel="stylesheet" href="/style/teambuilder.css?" />\n' +
 	'\t<link rel="stylesheet" href="/style/native-theme.css?" />\n' +
+	'\t<link rel="stylesheet" href="/style/native-shell.css?" />\n' +
 	'\t<link rel="stylesheet" href="/style/native-ui.css?" />'
 );
 
@@ -63,6 +66,7 @@ html = html
 // 4. Native UI and bootstrap run last, once the client is up.
 html = html.replace(
 	'</body></html>',
+	'\t<script defer src="/native/native-shell.js"></script>\n' +
 	'\t<script defer src="/native/native-ui.js"></script>\n' +
 	'\t<script defer src="/native/bootstrap.js"></script>\n\n</body></html>'
 );

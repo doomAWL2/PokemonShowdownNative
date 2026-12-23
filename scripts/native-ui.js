@@ -1,9 +1,12 @@
 // Pokémon Showdown! native UI features.
 //
-// Adds four things on top of the official client, without touching its code:
+// Adds these things on top of the official client, without touching its code:
 //   - a Pokédex overlay (search, stats, matchups, evolution),
 //   - an interactive type chart overlay,
-//   - a settings overlay (theme, music and effects volume),
+//   - a settings overlay with categories (appearance, audio, battle, chat,
+//     updates, about),
+//   - a GitHub update checker with a startup popup, and a release picker that
+//     can install an older or newer version,
 //   - a battle hover card with base stats, and a resizable battle controls bar.
 //
 // Everything here is prefixed "psn-" and exposed through window.PSNativeUI.
@@ -43,6 +46,17 @@
 		iconMap: null,
 		nameMap: null,
 		entries: null,
+		nativeSettings: null,
+		settingsCategory: 'appearance',
+		releases: null,
+		releaseLoading: false,
+		releasesError: null,
+		releasePromise: null,
+		updateRelease: null,
+		updatePopupShown: false,
+		busyTag: null,
+		installStatus: null,
+		popupRelease: null,
 	};
 
 	/* ------------------------------------------------------------------ */
@@ -82,6 +96,257 @@
 		if (p && typeof p.set === 'function') {
 			try { p.set(key, value); } catch (e) {}
 		}
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Native settings (saved by the Rust shell in settings.json)          */
+	/* ------------------------------------------------------------------ */
+
+	var LS_SETTINGS_KEY = 'psn_native_settings';
+
+	function normalizeNativeSettings(raw) {
+		raw = raw || {};
+		var zoom = Number(raw.uiZoom);
+		if (!isFinite(zoom)) zoom = 100;
+		return {
+			theme: raw.theme === 'light' ? 'light' : 'dark',
+			autoCheckUpdates: raw.autoCheckUpdates !== false,
+			dismissedVersion: raw.dismissedVersion ? String(raw.dismissedVersion) : null,
+			hoverStats: raw.hoverStats !== false,
+			reduceMotion: !!raw.reduceMotion,
+			compactChat: !!raw.compactChat,
+			uiZoom: Math.max(70, Math.min(160, Math.round(zoom))),
+		};
+	}
+
+	function loadNativeSettings() {
+		if (state.nativeSettings) return state.nativeSettings;
+		var info = nativeInfo();
+		var raw = info.settings || null;
+		if (!raw) {
+			try {
+				raw = JSON.parse(window.localStorage.getItem(LS_SETTINGS_KEY) || 'null');
+			} catch (e) { raw = null; }
+		}
+		state.nativeSettings = normalizeNativeSettings(raw || info);
+		return state.nativeSettings;
+	}
+
+	function hasNativeBridge() {
+		return !!(window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke);
+	}
+
+	function invokeRaw(cmd, args) {
+		if (hasNativeBridge()) {
+			return Promise.resolve(window.__TAURI_INTERNALS__.invoke(cmd, args || {}));
+		}
+		return Promise.reject(new Error('Native bridge is not available.'));
+	}
+
+	function applyNativeSettings() {
+		var s = loadNativeSettings();
+		if (document.body) {
+			document.body.classList.toggle('psn-reduce-motion', !!s.reduceMotion);
+			document.body.classList.toggle('psn-compact-chat', !!s.compactChat);
+			try {
+				document.body.style.zoom = s.uiZoom === 100 ? '' : String(s.uiZoom / 100);
+			} catch (e) {}
+		}
+		if (!s.hoverStats) hideHoverCard();
+		updateDockBadge();
+	}
+
+	function saveNativeSettings(patch) {
+		var s = loadNativeSettings();
+		if (patch) {
+			for (var key in patch) {
+				if (Object.prototype.hasOwnProperty.call(patch, key)) s[key] = patch[key];
+			}
+		}
+		var next = normalizeNativeSettings(s);
+		state.nativeSettings = next;
+		try { window.localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(next)); } catch (e) {}
+		applyNativeSettings();
+		var promise;
+		if (hasNativeBridge()) {
+			promise = invokeRaw('save_native_settings', { settings: next }).then(function (saved) {
+				if (saved) {
+					state.nativeSettings = normalizeNativeSettings(saved);
+					applyNativeSettings();
+				}
+				return state.nativeSettings;
+			}).catch(function () { return state.nativeSettings; });
+		} else {
+			promise = Promise.resolve(next);
+		}
+		if (root && state.open && state.tab === 'settings') refreshSettings();
+		return promise;
+	}
+
+	function openUrl(url) {
+		if (!url) return;
+		if (hasNativeBridge()) {
+			invokeRaw('open_url', { url: url }).catch(function () {
+				try { window.open(url, '_blank', 'noopener'); } catch (e) {}
+			});
+		} else {
+			try { window.open(url, '_blank', 'noopener'); } catch (e) {}
+		}
+	}
+
+	function errorText(err, fallback) {
+		if (typeof err === 'string' && err) return err;
+		if (err && typeof err.message === 'string' && err.message) return err.message;
+		if (err && typeof err === 'object') {
+			var str = String(err);
+			if (str && str !== '[object Object]') return str;
+		}
+		return fallback || 'Something went wrong.';
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Updates (GitHub releases)                                           */
+	/* ------------------------------------------------------------------ */
+
+	function currentVersion() {
+		var v = String(nativeInfo().version || '0.3.0').replace(/^v/i, '');
+		return v || '0.0.0';
+	}
+
+	function parseSemver(tag) {
+		var m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/i.exec(String(tag || '').trim());
+		if (!m) return null;
+		return [Number(m[1]) || 0, Number(m[2]) || 0, Number(m[3]) || 0];
+	}
+
+	function compareSemver(a, b) {
+		for (var i = 0; i < 3; i++) {
+			var d = (a[i] || 0) - (b[i] || 0);
+			if (d) return d > 0 ? 1 : -1;
+		}
+		return 0;
+	}
+
+	function isNewerTag(tag, current) {
+		var a = parseSemver(tag);
+		var b = parseSemver(current);
+		if (!a || !b) return false;
+		return compareSemver(a, b) > 0;
+	}
+
+	function findUpdateRelease(releases, current) {
+		current = current || currentVersion();
+		var best = null;
+		for (var i = 0; i < releases.length; i++) {
+			var r = releases[i];
+			if (!r || r.draft || r.prerelease) continue;
+			if (!isNewerTag(r.tag, current)) continue;
+			if (!best || compareSemver(parseSemver(r.tag), parseSemver(best.tag)) > 0) best = r;
+		}
+		return best;
+	}
+
+	function fetchReleasesFallback() {
+		return window.fetch('https://api.github.com/repos/doomAWL2/PokemonShowdownNative/releases?per_page=30', {
+			headers: { Accept: 'application/vnd.github+json' },
+		}).then(function (res) {
+			if (!res.ok) throw new Error('GitHub returned ' + res.status + '.');
+			return res.json();
+		}).then(function (raw) {
+			return raw.map(function (r) {
+				return {
+					tag: r.tag_name,
+					name: r.name || r.tag_name,
+					body: r.body || '',
+					publishedAt: r.published_at || '',
+					htmlUrl: r.html_url || '',
+					prerelease: !!r.prerelease,
+					draft: !!r.draft,
+					assets: (r.assets || []).map(function (a) {
+						return { name: a.name, url: a.browser_download_url, size: a.size || 0 };
+					}),
+				};
+			});
+		});
+	}
+
+	function getReleases(force) {
+		if (state.releases && !force) return Promise.resolve(state.releases);
+		if (state.releaseLoading && state.releasePromise) return state.releasePromise;
+		state.releaseLoading = true;
+		state.releasesError = null;
+		if (root) renderUpdates();
+		var request = hasNativeBridge() ? invokeRaw('check_updates') : fetchReleasesFallback();
+		state.releasePromise = request.then(function (list) {
+			state.releases = Array.isArray(list) ? list : [];
+			state.releaseLoading = false;
+			state.releasePromise = null;
+			state.releasesError = null;
+			state.updateRelease = findUpdateRelease(state.releases);
+			if (root) renderUpdates();
+			updateDockBadge();
+			return state.releases;
+		}).catch(function (err) {
+			state.releaseLoading = false;
+			state.releasePromise = null;
+			state.releasesError = errorText(err, 'Could not check for updates.');
+			if (root) renderUpdates();
+			throw err;
+		});
+		return state.releasePromise;
+	}
+
+	function plainText(md) {
+		return String(md == null ? '' : md)
+			.replace(/\r/g, '')
+			.replace(/```[\s\S]*?```/g, ' ')
+			.replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+			.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+			.replace(/^#{1,6}\s+/gm, '')
+			.replace(/[*_`]+/g, '')
+			.replace(/^\s*[-*+]\s+/gm, '• ')
+			.replace(/\n{3,}/g, '\n\n')
+			.trim();
+	}
+
+	function excerpt(md, maxChars, maxLines) {
+		var text = plainText(md);
+		maxChars = maxChars || 420;
+		maxLines = maxLines || 7;
+		if (text.length > maxChars) text = text.slice(0, maxChars).replace(/\s+\S*$/, '') + '…';
+		var lines = text.split('\n');
+		if (maxLines && lines.length > maxLines) {
+			text = lines.slice(0, maxLines).join('\n').replace(/\s+\S*$/, '') + '…';
+		}
+		return text;
+	}
+
+	function formatDate(iso) {
+		if (!iso) return '';
+		var d = new Date(iso);
+		if (isNaN(d.getTime())) return '';
+		try {
+			return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+		} catch (e) {
+			return d.toISOString().slice(0, 10);
+		}
+	}
+
+	function releaseAsset(release, match) {
+		var assets = (release && release.assets) || [];
+		for (var i = 0; i < assets.length; i++) {
+			if (match(assets[i])) return assets[i];
+		}
+		return null;
+	}
+
+	function installerAsset(release) {
+		return releaseAsset(release, function (a) { return a.name === 'PokemonShowdown-Setup-x64.exe'; }) ||
+			releaseAsset(release, function (a) { return /\.exe$/i.test(a.name); });
+	}
+
+	function portableAsset(release) {
+		return releaseAsset(release, function (a) { return /\.zip$/i.test(a.name); });
 	}
 
 	function typeBadge(type) {
@@ -275,6 +540,13 @@
 
 	var root = null;
 
+	var ICON_CAT_APPEARANCE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5 14.5 8 8 14.5 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+	var ICON_CAT_AUDIO = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3.2v10.4L5 10H2z" fill="currentColor"/><path d="M11 5.4a3.6 3.6 0 0 1 0 5.2M12.8 3.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
+	var ICON_CAT_BATTLE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5 9.5 6.5M6.5 2.5l7 7M10.5 14l3.5-3.5M2 6l4-4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="square"/></svg>';
+	var ICON_CAT_CHAT = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v8H7l-3 3v-3H2z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+	var ICON_CAT_UPDATES = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4M4.5 7.5 8 4l3.5 3.5M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+	var ICON_CAT_ABOUT = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v3.8M8 4.6v.4" stroke="currentColor" stroke-width="1.6"/></svg>';
+
 	function ensureRoot() {
 		if (root) return root;
 		root = document.createElement('div');
@@ -317,45 +589,131 @@
 						'<div id="psn-type-grid-wrap" class="psn-type-grid-wrap"></div>' +
 					'</div>' +
 					'<div class="psn-pane" data-psn-pane="settings" role="tabpanel">' +
-						'<div class="psn-settings">' +
-							'<section class="psn-card">' +
-								'<h2 class="psn-h2">Appearance</h2>' +
-								'<div class="psn-field">' +
-									'<div class="psn-field-label">Theme</div>' +
-									'<div class="psn-segmented" id="psn-theme-seg" role="group" aria-label="Theme">' +
-										'<button type="button" data-psn-theme="dark">Dark</button>' +
-										'<button type="button" data-psn-theme="light">Light</button>' +
+						'<div class="psn-settings-layout">' +
+							'<nav class="psn-subnav" role="tablist" aria-label="Settings categories" aria-orientation="vertical">' +
+								'<button type="button" class="psn-subnav-item" data-psn-settings-cat="appearance" role="tab">' + ICON_CAT_APPEARANCE + '<span>Appearance</span></button>' +
+								'<button type="button" class="psn-subnav-item" data-psn-settings-cat="audio" role="tab">' + ICON_CAT_AUDIO + '<span>Audio</span></button>' +
+								'<button type="button" class="psn-subnav-item" data-psn-settings-cat="battle" role="tab">' + ICON_CAT_BATTLE + '<span>Battle</span></button>' +
+								'<button type="button" class="psn-subnav-item" data-psn-settings-cat="chat" role="tab">' + ICON_CAT_CHAT + '<span>Chat</span></button>' +
+								'<button type="button" class="psn-subnav-item" data-psn-settings-cat="updates" role="tab">' + ICON_CAT_UPDATES + '<span>Updates</span><i class="psn-subnav-dot" id="psn-subnav-update-dot" hidden></i></button>' +
+								'<button type="button" class="psn-subnav-item" data-psn-settings-cat="about" role="tab">' + ICON_CAT_ABOUT + '<span>About</span></button>' +
+							'</nav>' +
+							'<div class="psn-settings-content">' +
+								'<section class="psn-settings-cat" data-psn-settings-pane="appearance" role="tabpanel">' +
+									'<div class="psn-cat-head"><h2 class="psn-h2">Appearance</h2><p class="psn-muted">Theme, scale and motion.</p></div>' +
+									'<section class="psn-card">' +
+										'<h3 class="psn-h3">Theme</h3>' +
+										'<div class="psn-segmented" id="psn-theme-seg" role="group" aria-label="Theme">' +
+											'<button type="button" data-psn-theme="dark">Dark</button>' +
+											'<button type="button" data-psn-theme="light">Light</button>' +
+										'</div>' +
+										'<p class="psn-hint">Changes the app and the client theme together.</p>' +
+									'</section>' +
+									'<section class="psn-card">' +
+										'<div class="psn-field">' +
+											'<div class="psn-field-label"><span>UI zoom</span><output id="psn-zoom-out" class="psn-output">100%</output></div>' +
+											'<input type="range" id="psn-zoom" class="psn-range" min="70" max="160" step="5" value="100" aria-label="UI zoom">' +
+											'<p class="psn-hint">Scales the whole window, from 70% to 160%.</p>' +
+										'</div>' +
+									'</section>' +
+									'<section class="psn-card">' +
+										'<div class="psn-setting-row">' +
+											'<div><div class="psn-setting-title">Reduce motion</div><div class="psn-setting-desc">Turn off animations and sliding effects.</div></div>' +
+											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="reduceMotion" aria-label="Reduce motion"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
+										'</div>' +
+										'<div class="psn-setting-row">' +
+											'<div><div class="psn-setting-title">Compact chat</div><div class="psn-setting-desc">Tighter chat lines so more messages fit on screen.</div></div>' +
+											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="compactChat" aria-label="Compact chat"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
+										'</div>' +
+									'</section>' +
+								'</section>' +
+								'<section class="psn-settings-cat" data-psn-settings-pane="audio" role="tabpanel">' +
+									'<div class="psn-cat-head"><h2 class="psn-h2">Audio</h2><p class="psn-muted">Music, sound effects and notifications.</p></div>' +
+									'<section class="psn-card">' +
+										'<div class="psn-setting-row">' +
+											'<div><div class="psn-setting-title">Mute all sound</div><div class="psn-setting-desc">Turns off music, effects and notifications.</div></div>' +
+											'<label class="psn-switch"><input type="checkbox" id="psn-mute" aria-label="Mute all sound"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
+										'</div>' +
+									'</section>' +
+									'<section class="psn-card">' +
+										'<div class="psn-field">' +
+											'<div class="psn-field-label"><span>Music volume</span><output id="psn-music-out" class="psn-output">50%</output></div>' +
+											'<input type="range" id="psn-music" class="psn-range" min="0" max="100" step="1" value="50">' +
+										'</div>' +
+										'<div class="psn-field">' +
+											'<div class="psn-field-label"><span>Effects volume</span><output id="psn-effects-out" class="psn-output">50%</output></div>' +
+											'<input type="range" id="psn-effects" class="psn-range" min="0" max="100" step="1" value="50">' +
+										'</div>' +
+										'<div class="psn-field">' +
+											'<div class="psn-field-label"><span>Notifications volume</span><output id="psn-notif-out" class="psn-output">50%</output></div>' +
+											'<input type="range" id="psn-notif" class="psn-range" min="0" max="100" step="1" value="50">' +
+										'</div>' +
+										'<div class="psn-actions">' +
+											'<button type="button" class="psn-btn" id="psn-open-sound">Open full sound panel</button>' +
+										'</div>' +
+									'</section>' +
+								'</section>' +
+								'<section class="psn-settings-cat" data-psn-settings-pane="battle" role="tabpanel">' +
+									'<div class="psn-cat-head"><h2 class="psn-h2">Battle</h2><p class="psn-muted">Battle helpers and the move and switch panel.</p></div>' +
+									'<section class="psn-card">' +
+										'<div class="psn-setting-row">' +
+											'<div><div class="psn-setting-title">Hover stats in battle</div><div class="psn-setting-desc">Show types, abilities and base stats when you hover a Pokémon.</div></div>' +
+											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="hoverStats" aria-label="Hover stats in battle"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
+										'</div>' +
+									'</section>' +
+									'<section class="psn-card">' +
+										'<h3 class="psn-h3">Battle bar</h3>' +
+										'<p class="psn-muted">Drag the bar at the top of the moves and switch panel to resize it. Your size is remembered.</p>' +
+										'<p class="psn-hint" id="psn-bar-height-info">Current height: default</p>' +
+										'<div class="psn-actions">' +
+											'<button type="button" class="psn-btn" id="psn-reset-bar">Reset battle bar size</button>' +
+										'</div>' +
+									'</section>' +
+								'</section>' +
+								'<section class="psn-settings-cat" data-psn-settings-pane="chat" role="tabpanel">' +
+									'<div class="psn-cat-head"><h2 class="psn-h2">Chat</h2><p class="psn-muted">Reading density and client options.</p></div>' +
+									'<section class="psn-card">' +
+										'<div class="psn-setting-row">' +
+											'<div><div class="psn-setting-title">Compact chat</div><div class="psn-setting-desc">Tighter chat lines so more messages fit on screen.</div></div>' +
+											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="compactChat" aria-label="Compact chat"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
+										'</div>' +
+									'</section>' +
+									'<section class="psn-card">' +
+										'<p class="psn-muted">Timestamps, join and leave messages, highlights and other chat options live in the client\'s own options window.</p>' +
+										'<div class="psn-actions">' +
+											'<button type="button" class="psn-btn" id="psn-open-client-options">Open client options</button>' +
+										'</div>' +
+									'</section>' +
+								'</section>' +
+								'<section class="psn-settings-cat" data-psn-settings-pane="updates" role="tabpanel">' +
+									'<div class="psn-cat-head psn-updates-top">' +
+										'<div><h2 class="psn-h2">Updates</h2><p class="psn-muted">You are on <b class="psn-ver-current" id="psn-current-version">v0.3.0</b>.</p></div>' +
+										'<div class="psn-update-status-pill" id="psn-update-status"></div>' +
 									'</div>' +
-								'</div>' +
-							'</section>' +
-							'<section class="psn-card">' +
-								'<h2 class="psn-h2">Sound</h2>' +
-								'<div class="psn-field psn-field-row">' +
-									'<label class="psn-check"><input type="checkbox" id="psn-mute"> <span>Mute all sound</span></label>' +
-								'</div>' +
-								'<div class="psn-field">' +
-									'<div class="psn-field-label"><span>Music volume</span><output id="psn-music-out" class="psn-output">50%</output></div>' +
-									'<input type="range" id="psn-music" class="psn-range" min="0" max="100" step="1" value="50">' +
-								'</div>' +
-								'<div class="psn-field">' +
-									'<div class="psn-field-label"><span>Effects volume</span><output id="psn-effects-out" class="psn-output">50%</output></div>' +
-									'<input type="range" id="psn-effects" class="psn-range" min="0" max="100" step="1" value="50">' +
-								'</div>' +
-								'<div class="psn-actions">' +
-									'<button type="button" class="psn-btn" id="psn-open-sound">Open full sound panel</button>' +
-								'</div>' +
-							'</section>' +
-							'<section class="psn-card">' +
-								'<h2 class="psn-h2">Battle</h2>' +
-								'<p class="psn-muted">Drag the bar at the top of the moves and switch panel to resize it. Your size is remembered.</p>' +
-								'<div class="psn-actions">' +
-									'<button type="button" class="psn-btn" id="psn-reset-bar">Reset battle bar size</button>' +
-								'</div>' +
-							'</section>' +
-							'<section class="psn-card">' +
-								'<h2 class="psn-h2">About</h2>' +
-								'<dl class="psn-about" id="psn-about"></dl>' +
-							'</section>' +
+									'<section class="psn-card psn-update-avail" id="psn-update-available-card" hidden></section>' +
+									'<section class="psn-card">' +
+										'<div class="psn-setting-row">' +
+											'<div><div class="psn-setting-title">Check for updates automatically</div><div class="psn-setting-desc">Look for a newer release on GitHub when the app starts.</div></div>' +
+											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="autoCheckUpdates" aria-label="Check for updates automatically"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
+										'</div>' +
+										'<div class="psn-actions">' +
+											'<button type="button" class="psn-btn psn-btn-primary" id="psn-check-updates">Check for updates</button>' +
+										'</div>' +
+									'</section>' +
+									'<div class="psn-update-status" id="psn-install-status" hidden></div>' +
+									'<section class="psn-updates-history">' +
+										'<h3 class="psn-h3">Version history — install any release</h3>' +
+										'<p class="psn-muted psn-history-hint">Prefer an older release, or want to reinstall the current one? Pick a version below. Installing downloads the Windows installer and starts it.</p>' +
+										'<div id="psn-release-list" class="psn-release-list"></div>' +
+									'</section>' +
+								'</section>' +
+								'<section class="psn-settings-cat" data-psn-settings-pane="about" role="tabpanel">' +
+									'<div class="psn-cat-head"><h2 class="psn-h2">About</h2><p class="psn-muted">App information and links.</p></div>' +
+									'<section class="psn-card">' +
+										'<dl class="psn-about" id="psn-about"></dl>' +
+									'</section>' +
+								'</section>' +
+							'</div>' +
 						'</div>' +
 					'</div>' +
 				'</div>' +
@@ -374,6 +732,11 @@
 				setTab(tabBtn.getAttribute('data-psn-tab'));
 				return;
 			}
+			var catBtn = target.closest('[data-psn-settings-cat]');
+			if (catBtn) {
+				setSettingsCategory(catBtn.getAttribute('data-psn-settings-cat'));
+				return;
+			}
 			var item = target.closest('[data-psn-species]');
 			if (item) {
 				selectSpecies(item.getAttribute('data-psn-species'));
@@ -388,6 +751,65 @@
 			if (defBtn) {
 				toggleTypeFocus(defBtn.getAttribute('data-psn-deftype'));
 				return;
+			}
+			var installBtn = target.closest('[data-psn-install]');
+			if (installBtn) {
+				if (installBtn.disabled) return;
+				installRelease(installBtn.getAttribute('data-psn-install'), {});
+				return;
+			}
+			var relBtn = target.closest('[data-psn-release-action]');
+			if (relBtn) {
+				var relTag = relBtn.getAttribute('data-psn-release-tag');
+				var rel = null;
+				for (var ri = 0; ri < (state.releases || []).length; ri++) {
+					if (state.releases[ri].tag === relTag) { rel = state.releases[ri]; break; }
+				}
+				if (rel) {
+					var relAction = relBtn.getAttribute('data-psn-release-action');
+					if (relAction === 'zip') {
+						var zip = portableAsset(rel);
+						if (zip) openUrl(zip.url);
+					} else if (relAction === 'page') {
+						openUrl(rel.htmlUrl);
+					}
+				}
+				return;
+			}
+			var toggleBtn = target.closest('[data-psn-release-toggle]');
+			if (toggleBtn) {
+				var relCard = toggleBtn.closest('.psn-release-card');
+				if (relCard) {
+					var opened = relCard.classList.toggle('is-notes-open');
+					toggleBtn.textContent = opened ? 'Show less' : 'Show more';
+				}
+				return;
+			}
+			var urlBtn = target.closest('[data-psn-url]');
+			if (urlBtn) {
+				openUrl(urlBtn.getAttribute('data-psn-url'));
+				return;
+			}
+		});
+
+		root.addEventListener('change', function (ev) {
+			var t = ev.target;
+			if (!t || !t.getAttribute) return;
+			if (t.id === 'psn-mute') {
+				setPref('mute', !!t.checked);
+				refreshSettings();
+				return;
+			}
+			var settingKey = t.getAttribute('data-psn-native-setting');
+			if (settingKey) {
+				var patch = {};
+				patch[settingKey] = !!t.checked;
+				if (settingKey === 'autoCheckUpdates' && t.checked && !state.releases && !state.releaseLoading) {
+					getReleases(false).then(function () {
+						if (root && state.open && state.tab === 'settings') renderUpdates();
+					}).catch(function () {});
+				}
+				saveNativeSettings(patch);
 			}
 		});
 
@@ -405,20 +827,43 @@
 			}
 		});
 
-		var mute = root.querySelector('#psn-mute');
-		mute.addEventListener('change', function () {
-			setPref('mute', !!mute.checked);
-			refreshSettings();
-		});
 		bindRange('#psn-music', 'musicvolume', '#psn-music-out');
 		bindRange('#psn-effects', 'effectvolume', '#psn-effects-out');
+		bindRange('#psn-notif', 'notifvolume', '#psn-notif-out');
+
+		var zoomInput = root.querySelector('#psn-zoom');
+		if (zoomInput) {
+			zoomInput.addEventListener('input', function () {
+				var v = Math.max(70, Math.min(160, Math.round(Number(zoomInput.value) || 100)));
+				var out = root.querySelector('#psn-zoom-out');
+				if (out) out.textContent = v + '%';
+				saveNativeSettings({ uiZoom: v });
+			});
+		}
+
+		var checkBtn = root.querySelector('#psn-check-updates');
+		if (checkBtn) {
+			checkBtn.addEventListener('click', function () {
+				if (state.releaseLoading) return;
+				state.installStatus = null;
+				renderUpdates();
+				getReleases(true).then(function () {
+					if (root) renderUpdates();
+				}).catch(function () {});
+			});
+		}
 
 		root.querySelector('#psn-open-sound').addEventListener('click', function () {
 			closeOverlay();
 			if (window.PS && typeof PS.join === 'function') PS.join('volume');
 		});
+		root.querySelector('#psn-open-client-options').addEventListener('click', function () {
+			closeOverlay();
+			if (window.PS && typeof PS.join === 'function') PS.join('options');
+		});
 		root.querySelector('#psn-reset-bar').addEventListener('click', function () {
 			api.resetBattleBar();
+			refreshSettings();
 			flashButton(this, 'Battle bar size reset');
 		});
 
@@ -468,15 +913,19 @@
 			renderTypeGrid();
 		} else {
 			refreshSettings();
+			setSettingsCategory(state.settingsCategory || 'appearance');
 		}
 	}
 
-	function openOverlay(tab, query) {
+	function openOverlay(tab, query, category) {
 		ensureRoot();
 		state.open = true;
 		root.removeAttribute('hidden');
 		document.body.classList.add('psn-overlay-open');
 		positionBarHandle();
+		if (tab === 'settings' && typeof category === 'string' && category) {
+			state.settingsCategory = category;
+		}
 		if (typeof query === 'string' && query.trim()) {
 			var wanted = dexEntry(query);
 			if (wanted) {
@@ -506,6 +955,10 @@
 
 	document.addEventListener('keydown', function (ev) {
 		if (ev.key === 'Escape') {
+			if (updatePopup && !updatePopup.hasAttribute('hidden')) {
+				denyUpdate();
+				return;
+			}
 			if (state.open) closeOverlay();
 			hideHoverCard();
 		}
@@ -721,49 +1174,423 @@
 	/* Settings                                                            */
 	/* ------------------------------------------------------------------ */
 
+	var SETTINGS_CATS = ['appearance', 'audio', 'battle', 'chat', 'updates', 'about'];
+
+	function setSettingsCategory(cat) {
+		if (SETTINGS_CATS.indexOf(cat) < 0) cat = 'appearance';
+		state.settingsCategory = cat;
+		if (!root) return;
+		var items = root.querySelectorAll('[data-psn-settings-cat]');
+		for (var i = 0; i < items.length; i++) {
+			var active = items[i].getAttribute('data-psn-settings-cat') === cat;
+			items[i].classList.toggle('is-active', active);
+			items[i].setAttribute('aria-selected', active ? 'true' : 'false');
+			items[i].tabIndex = active ? 0 : -1;
+		}
+		var panes = root.querySelectorAll('[data-psn-settings-pane]');
+		for (var j = 0; j < panes.length; j++) {
+			panes[j].classList.toggle('is-active', panes[j].getAttribute('data-psn-settings-pane') === cat);
+		}
+		if (cat === 'updates') {
+			renderUpdates();
+			if (!state.releases && !state.releaseLoading) {
+				getReleases(false).then(function () {
+					if (root) renderUpdates();
+				}).catch(function () {});
+			}
+		} else if (cat === 'battle') {
+			refreshSettings();
+		}
+	}
+
+	function syncSwitchInputs(selector, value) {
+		if (!root) return;
+		var els = root.querySelectorAll(selector);
+		for (var i = 0; i < els.length; i++) els[i].checked = !!value;
+	}
+
 	function refreshSettings() {
 		if (!root) return;
 		var p = prefs();
+		var s = loadNativeSettings();
 		var theme = (p && p.theme === 'light') ? 'light' : 'dark';
 		var themeBtns = root.querySelectorAll('[data-psn-theme]');
 		for (var i = 0; i < themeBtns.length; i++) {
 			themeBtns[i].classList.toggle('is-active', themeBtns[i].getAttribute('data-psn-theme') === theme);
 		}
+
+		syncSwitchInputs('[data-psn-native-setting="reduceMotion"]', s.reduceMotion);
+		syncSwitchInputs('[data-psn-native-setting="compactChat"]', s.compactChat);
+		syncSwitchInputs('[data-psn-native-setting="hoverStats"]', s.hoverStats);
+		syncSwitchInputs('[data-psn-native-setting="autoCheckUpdates"]', s.autoCheckUpdates);
+
+		var zoom = root.querySelector('#psn-zoom');
+		var zoomOut = root.querySelector('#psn-zoom-out');
+		if (zoom) zoom.value = String(s.uiZoom);
+		if (zoomOut) zoomOut.textContent = s.uiZoom + '%';
+
 		var mute = root.querySelector('#psn-mute');
 		if (mute) mute.checked = !!(p && p.mute);
-		var music = root.querySelector('#psn-music');
-		var effects = root.querySelector('#psn-effects');
-		var musicOut = root.querySelector('#psn-music-out');
-		var effectsOut = root.querySelector('#psn-effects-out');
 		var mv = p && typeof p.musicvolume === 'number' ? p.musicvolume : 50;
 		var ev = p && typeof p.effectvolume === 'number' ? p.effectvolume : 50;
-		if (music) music.value = String(mv);
-		if (effects) effects.value = String(ev);
-		if (musicOut) musicOut.textContent = mv + '%';
-		if (effectsOut) effectsOut.textContent = ev + '%';
-		if (music) music.disabled = !!(p && p.mute);
-		if (effects) effects.disabled = !!(p && p.mute);
+		var nv = p && typeof p.notifvolume === 'number' ? p.notifvolume : 50;
+		var setRange = function (sel, outSel, val) {
+			var input = root.querySelector(sel);
+			var out = root.querySelector(outSel);
+			if (input) {
+				input.value = String(val);
+				input.disabled = !!(p && p.mute);
+			}
+			if (out) out.textContent = val + '%';
+		};
+		setRange('#psn-music', '#psn-music-out', mv);
+		setRange('#psn-effects', '#psn-effects-out', ev);
+		setRange('#psn-notif', '#psn-notif-out', nv);
+
+		var barInfo = root.querySelector('#psn-bar-height-info');
+		if (barInfo) {
+			var h = getStoredBarHeight();
+			barInfo.textContent = h != null ? ('Current height: ' + Math.round(h) + 'px') : 'Current height: default';
+		}
 
 		var about = root.querySelector('#psn-about');
 		if (about) {
 			var info = nativeInfo();
 			var rows = [
-				['Version', info.version || '0.2.0'],
+				['Version', 'v' + currentVersion()],
 				['Mode', info.portable ? 'Portable (settings saved next to the exe)' : 'Installed (settings in AppData)'],
 				['Platform', info.platform || 'web'],
-				['Source code', 'github.com/doomAWL2/PokemonShowdownNative'],
+				['Licence', 'AGPL-3.0'],
+				['Source code', 'Open repository', 'url', 'https://github.com/doomAWL2/PokemonShowdownNative'],
+				['Changelog', 'Open change log', 'url', 'https://github.com/doomAWL2/PokemonShowdownNative/blob/main/CHANGELOG.md'],
 			];
 			about.innerHTML = rows.map(function (r) {
-				return '<div class="psn-about-row"><dt>' + esc(r[0]) + '</dt><dd>' + esc(r[1]) + '</dd></div>';
+				var val = r[2] === 'url'
+					? '<button type="button" class="psn-link-btn" data-psn-url="' + esc(r[3]) + '">' + esc(r[1]) + ' ↗</button>'
+					: esc(r[1]);
+				return '<div class="psn-about-row"><dt>' + esc(r[0]) + '</dt><dd>' + val + '</dd></div>';
 			}).join('');
 		}
+		if (state.tab === 'settings') renderUpdates();
 	}
 
 	function setTheme(theme) {
 		if (theme !== 'dark' && theme !== 'light') return;
 		setPref('theme', theme);
 		invoke('set_theme', { theme: theme });
+		saveNativeSettings({ theme: theme });
 		refreshSettings();
+	}
+
+	/* ------------------------------------------------------------------ */
+	/* Update popup and release list                                       */
+	/* ------------------------------------------------------------------ */
+
+	function setStatus(el, text, kind) {
+		if (!el) return;
+		if (!text) {
+			el.hidden = true;
+			el.textContent = '';
+			return;
+		}
+		el.hidden = false;
+		el.className = 'psn-update-status' + (kind ? ' is-' + kind : '');
+		el.textContent = text;
+	}
+
+	function installRelease(tag, opts) {
+		opts = opts || {};
+		if (!tag || state.busyTag) return Promise.resolve();
+		var statusEl = opts.statusEl || (root && root.querySelector('#psn-install-status'));
+		if (!hasNativeBridge()) {
+			setStatus(statusEl, 'Installing is only available in the desktop app.', 'error');
+			return Promise.resolve();
+		}
+		state.busyTag = tag;
+		state.installStatus = { text: 'Downloading the installer and starting it. This can take up to a minute…', kind: 'busy' };
+		if (opts.acceptBtn) {
+			opts.acceptBtn.disabled = true;
+			opts.acceptBtn.textContent = 'Downloading…';
+		}
+		setStatus(statusEl, state.installStatus.text, 'busy');
+		if (root) renderUpdates();
+		updateDockBadge();
+		return invokeRaw('install_release', { tag: tag }).then(function (msg) {
+			state.busyTag = null;
+			var text = (typeof msg === 'string' && msg) ? msg : ('Installer for ' + tag + ' started. The app will close.');
+			state.installStatus = { text: text, kind: 'ok' };
+			setStatus(statusEl, text, 'ok');
+			if (opts.acceptBtn) { opts.acceptBtn.disabled = false; opts.acceptBtn.textContent = 'Update now'; }
+			if (root) renderUpdates();
+			updateDockBadge();
+		}).catch(function (err) {
+			state.busyTag = null;
+			var text = errorText(err, 'Could not start the installer.');
+			state.installStatus = { text: text, kind: 'error' };
+			setStatus(statusEl, text, 'error');
+			if (opts.acceptBtn) { opts.acceptBtn.disabled = false; opts.acceptBtn.textContent = 'Update now'; }
+			if (root) renderUpdates();
+			updateDockBadge();
+		});
+	}
+
+	function renderReleaseCard(r, cur) {
+		var relVer = parseSemver(r.tag) || [0, 0, 0];
+		var curVer = parseSemver(cur) || [0, 0, 0];
+		var isCurrent = compareSemver(relVer, curVer) === 0;
+		var exe = installerAsset(r);
+		var zip = portableAsset(r);
+		var busy = state.busyTag === r.tag;
+		var disabled = !!state.busyTag;
+		var full = plainText(r.body);
+		var notes = full
+			? '<div class="psn-release-notes-wrap"><div class="psn-release-notes">' + esc(full) + '</div>' +
+				(full.length > 320 ? '<button type="button" class="psn-release-more" data-psn-release-toggle>Show more</button>' : '') + '</div>'
+			: '';
+		var actions = '';
+		if (exe) {
+			actions += '<button type="button" class="psn-btn' + (isCurrent ? '' : ' psn-btn-primary') + '" data-psn-install="' + esc(r.tag) + '"' + (disabled ? ' disabled' : '') + '>' +
+				(busy ? '<span class="psn-spinner"></span>Downloading…' : (isCurrent ? 'Reinstall current version' : 'Install this version')) + '</button>';
+		}
+		if (zip) {
+			actions += '<button type="button" class="psn-btn" data-psn-release-action="zip" data-psn-release-tag="' + esc(r.tag) + '">Portable zip</button>';
+		}
+		if (r.htmlUrl) {
+			actions += '<button type="button" class="psn-btn" data-psn-release-action="page" data-psn-release-tag="' + esc(r.tag) + '">Release page</button>';
+		}
+		return '<article class="psn-release-card' + (isCurrent ? ' is-current' : '') + '">' +
+			'<div class="psn-release-head">' +
+				'<div class="psn-release-title"><b class="psn-release-tag">' + esc(r.tag) + '</b>' +
+				(isCurrent ? '<span class="psn-release-current">Current version</span>' : '') +
+				(r.prerelease ? '<span class="psn-release-pre">Pre-release</span>' : '') +
+				'<span class="psn-release-name">' + esc(r.name || '') + '</span></div>' +
+				(formatDate(r.publishedAt) ? '<span class="psn-release-date">' + esc(formatDate(r.publishedAt)) + '</span>' : '') +
+			'</div>' +
+			notes +
+			'<div class="psn-release-actions">' + (actions || '<span class="psn-muted">No downloadable files.</span>') + '</div>' +
+		'</article>';
+	}
+
+	function updateDockBadge() {
+		var has = !!state.updateRelease;
+		var dot = document.getElementById('psn-dock-update-dot');
+		if (dot) dot.hidden = !has;
+		if (root) {
+			var subDot = root.querySelector('#psn-subnav-update-dot');
+			if (subDot) subDot.hidden = !has;
+		}
+	}
+
+	function renderUpdates() {
+		if (!root) return;
+		var cur = currentVersion();
+		var curEl = root.querySelector('#psn-current-version');
+		if (curEl) curEl.textContent = 'v' + cur;
+		var s = loadNativeSettings();
+		var auto = root.querySelector('[data-psn-native-setting="autoCheckUpdates"]');
+		if (auto) auto.checked = !!s.autoCheckUpdates;
+
+		var badge = root.querySelector('#psn-update-status');
+		if (badge) {
+			badge.className = 'psn-update-status-pill';
+			if (state.releaseLoading) {
+				badge.className += ' is-loading';
+				badge.innerHTML = '<span class="psn-spinner"></span>Checking…';
+			} else if (state.releasesError) {
+				badge.className += ' is-error';
+				badge.textContent = 'Check failed';
+				badge.title = state.releasesError;
+			} else if (state.updateRelease) {
+				badge.className += ' is-available';
+				badge.textContent = state.updateRelease.tag + ' available';
+			} else if (state.releases) {
+				badge.className += ' is-current';
+				badge.textContent = 'Up to date';
+			} else {
+				badge.textContent = '';
+			}
+		}
+
+		var checkBtn = root.querySelector('#psn-check-updates');
+		if (checkBtn) {
+			checkBtn.disabled = !!state.releaseLoading;
+			checkBtn.innerHTML = state.releaseLoading ? '<span class="psn-spinner"></span>Checking…' : 'Check for updates';
+		}
+
+		var avail = root.querySelector('#psn-update-available-card');
+		if (avail) {
+			var rel = state.updateRelease;
+			if (rel) {
+				avail.hidden = false;
+				var dismissed = s.dismissedVersion === rel.tag;
+				var zip = portableAsset(rel);
+				avail.innerHTML =
+					'<div class="psn-update-avail-head">' +
+						'<div class="psn-update-avail-badge">New</div>' +
+						'<div class="psn-update-avail-title"><b>' + esc(rel.tag) + '</b>' +
+						'<span>' + esc(rel.name || ('Pokémon Showdown! Native ' + rel.tag)) + '</span></div>' +
+						(formatDate(rel.publishedAt) ? '<span class="psn-release-date">' + esc(formatDate(rel.publishedAt)) + '</span>' : '') +
+					'</div>' +
+					'<p class="psn-update-avail-desc">' + (dismissed
+						? 'You chose “Not now” for this update. It is still ready when you want it.'
+						: 'A newer version is available on GitHub.') + '</p>' +
+					'<div class="psn-release-notes">' + esc(excerpt(rel.body, 380, 5) || 'No release notes.') + '</div>' +
+					'<div class="psn-actions">' +
+						'<button type="button" class="psn-btn psn-btn-primary" data-psn-install="' + esc(rel.tag) + '"' + (state.busyTag ? ' disabled' : '') + '>' +
+							(state.busyTag === rel.tag ? '<span class="psn-spinner"></span>Downloading…' : 'Install update') + '</button>' +
+						(zip ? '<button type="button" class="psn-btn" data-psn-release-action="zip" data-psn-release-tag="' + esc(rel.tag) + '">Portable zip</button>' : '') +
+						(rel.htmlUrl ? '<button type="button" class="psn-btn" data-psn-release-action="page" data-psn-release-tag="' + esc(rel.tag) + '">Release page</button>' : '') +
+					'</div>';
+			} else {
+				avail.hidden = true;
+				avail.innerHTML = '';
+			}
+		}
+
+		var availStatus = state.installStatus;
+		var statusEl = root.querySelector('#psn-install-status');
+		if (statusEl) {
+			if (availStatus) setStatus(statusEl, availStatus.text, availStatus.kind);
+			else if (!state.releaseLoading) setStatus(statusEl, '', '');
+		}
+
+		var listEl = root.querySelector('#psn-release-list');
+		if (listEl) {
+			if (state.releaseLoading && !state.releases) {
+				listEl.innerHTML = '<div class="psn-release-empty"><span class="psn-spinner"></span>Loading releases…</div>';
+			} else if (state.releasesError && !state.releases) {
+				listEl.innerHTML = '<div class="psn-release-empty is-error">' + esc(state.releasesError) + '</div>';
+			} else if (state.releases && state.releases.length) {
+				var html = '';
+				for (var i = 0; i < state.releases.length; i++) {
+					var r = state.releases[i];
+					if (!r || r.draft) continue;
+					html += renderReleaseCard(r, cur);
+				}
+				listEl.innerHTML = html || '<div class="psn-release-empty">No releases found.</div>';
+			} else if (state.releases) {
+				listEl.innerHTML = '<div class="psn-release-empty">No releases found.</div>';
+			} else {
+				listEl.innerHTML = '<div class="psn-release-empty">Open this tab to check GitHub for releases.</div>';
+			}
+		}
+		updateDockBadge();
+	}
+
+	var updatePopup = null;
+
+	function ensureUpdatePopup() {
+		if (updatePopup) return updatePopup;
+		updatePopup = document.createElement('div');
+		updatePopup.id = 'psn-update-popup';
+		updatePopup.className = 'psn-update-popup';
+		updatePopup.setAttribute('hidden', '');
+		updatePopup.innerHTML =
+			'<div class="psn-update-backdrop" data-psn-update-deny></div>' +
+			'<section class="psn-update-dialog" role="dialog" aria-modal="true" aria-labelledby="psn-update-title" tabindex="-1">' +
+				'<div class="psn-update-stripe"></div>' +
+				'<div class="psn-update-kicker"><span class="psn-update-kicker-dot"></span>Update available</div>' +
+				'<h2 class="psn-update-title" id="psn-update-title">New version</h2>' +
+				'<div class="psn-update-versions" id="psn-update-versions"></div>' +
+				'<div class="psn-update-notes" id="psn-update-notes"></div>' +
+				'<div class="psn-update-status" id="psn-update-popup-status" hidden></div>' +
+				'<div class="psn-update-actions">' +
+					'<button type="button" class="psn-btn psn-btn-primary" data-psn-update-accept>Update now</button>' +
+					'<button type="button" class="psn-btn" data-psn-update-deny>Not now</button>' +
+					'<button type="button" class="psn-update-link" data-psn-update-details>Details</button>' +
+				'</div>' +
+				'<p class="psn-update-foot">You can change this later in Settings → Updates.</p>' +
+			'</section>';
+		document.body.appendChild(updatePopup);
+
+		updatePopup.addEventListener('click', function (ev) {
+			var t = ev.target;
+			if (!t || !t.closest) return;
+			if (t.closest('[data-psn-update-accept]')) {
+				if (state.popupRelease) {
+					installRelease(state.popupRelease.tag, {
+						statusEl: updatePopup.querySelector('#psn-update-popup-status'),
+						acceptBtn: updatePopup.querySelector('[data-psn-update-accept]'),
+					});
+				}
+				return;
+			}
+			if (t.closest('[data-psn-update-deny]')) {
+				denyUpdate();
+				return;
+			}
+			if (t.closest('[data-psn-update-details]')) {
+				hideUpdatePopup();
+				openSettings('updates');
+			}
+		});
+		return updatePopup;
+	}
+
+	function showUpdatePopup(release) {
+		release = release || state.updateRelease;
+		if (!release) return;
+		var popup = ensureUpdatePopup();
+		state.popupRelease = release;
+		var cur = currentVersion();
+		popup.querySelector('#psn-update-title').textContent = 'Pokémon Showdown! Native ' + release.tag;
+		popup.querySelector('#psn-update-versions').innerHTML =
+			'<span class="psn-update-ver psn-ver-old">v' + esc(cur) + '</span>' +
+			'<span class="psn-update-arrow" aria-hidden="true">→</span>' +
+			'<span class="psn-update-ver psn-ver-new">' + esc(release.tag) + '</span>' +
+			(formatDate(release.publishedAt) ? '<span class="psn-update-date">' + esc(formatDate(release.publishedAt)) + '</span>' : '');
+		popup.querySelector('#psn-update-notes').textContent = excerpt(release.body, 460, 7) || 'A new version is ready on GitHub.';
+		var accept = popup.querySelector('[data-psn-update-accept]');
+		accept.disabled = false;
+		accept.textContent = 'Update now';
+		var status = popup.querySelector('#psn-update-popup-status');
+		status.hidden = true;
+		status.textContent = '';
+		status.className = 'psn-update-status';
+		popup.removeAttribute('hidden');
+		try { popup.querySelector('.psn-update-dialog').focus({ preventScroll: true }); } catch (e) {}
+	}
+
+	function hideUpdatePopup() {
+		if (updatePopup) updatePopup.setAttribute('hidden', '');
+		state.popupRelease = null;
+	}
+
+	function denyUpdate() {
+		var rel = state.popupRelease;
+		hideUpdatePopup();
+		if (rel) saveNativeSettings({ dismissedVersion: rel.tag });
+	}
+
+	function maybeShowStartupUpdatePopup() {
+		var info = nativeInfo();
+		if (!info.native) return;
+		var s = loadNativeSettings();
+		if (!s.autoCheckUpdates) return;
+		if (state.updatePopupShown) return;
+		if (!state.updateRelease) return;
+		if (s.dismissedVersion === state.updateRelease.tag) return;
+		if (state.open) return;
+		state.updatePopupShown = true;
+		showUpdatePopup(state.updateRelease);
+	}
+
+	function startupUpdateCheck() {
+		var info = nativeInfo();
+		if (!info.native) return;
+		var s = loadNativeSettings();
+		if (!s.autoCheckUpdates) return;
+		getReleases(false).then(function () {
+			maybeShowStartupUpdatePopup();
+		}).catch(function () {});
+	}
+
+	function checkForUpdates(opts) {
+		opts = opts || {};
+		return getReleases(!!opts.force).then(function () {
+			if (opts.popup) maybeShowStartupUpdatePopup();
+			return state.updateRelease || null;
+		});
 	}
 
 	/* ------------------------------------------------------------------ */
@@ -781,6 +1608,7 @@
 		var dock = document.getElementById('psn-dock');
 		if (dock && dock.parentNode === header) {
 			dock.classList.toggle('psn-dock-vertical', header.classList.contains('header-vertical'));
+			updateDockBadge();
 			return;
 		}
 		if (!dock) {
@@ -790,7 +1618,7 @@
 			dock.innerHTML =
 				'<button type="button" class="psn-dock-btn" data-psn-open="dex" title="Pokédex">' + ICON_DEX + '<span>Dex</span></button>' +
 				'<button type="button" class="psn-dock-btn" data-psn-open="types" title="Type chart">' + ICON_TYPES + '<span>Types</span></button>' +
-				'<button type="button" class="psn-dock-btn" data-psn-open="settings" title="Settings">' + ICON_SETTINGS + '<span>Settings</span></button>';
+				'<button type="button" class="psn-dock-btn" data-psn-open="settings" title="Settings">' + ICON_SETTINGS + '<span>Settings</span><span class="psn-dock-dot" id="psn-dock-update-dot" hidden></span></button>';
 			dock.addEventListener('click', function (ev) {
 				var btn = ev.target && ev.target.closest ? ev.target.closest('[data-psn-open]') : null;
 				if (!btn) return;
@@ -799,11 +1627,12 @@
 				var tab = btn.getAttribute('data-psn-open');
 				if (tab === 'dex') api.openDex();
 				else if (tab === 'types') api.openTypes();
-				else api.openSettings();
+				else api.openSettings(state.updateRelease ? 'updates' : undefined);
 			});
 		}
 		dock.classList.toggle('psn-dock-vertical', header.classList.contains('header-vertical'));
 		header.appendChild(dock);
+		updateDockBadge();
 	}
 
 	if (document.body) {
@@ -1013,6 +1842,7 @@
 
 	function onPointerOver(ev) {
 		if (state.open) return;
+		if (!loadNativeSettings().hoverStats) return;
 		var target = ev.target;
 		if (!target || !target.closest) return;
 		if (target.closest('#psn-hovercard, #psn-overlay')) return;
@@ -1237,6 +2067,7 @@
 
 	function startObservers() {
 		if (!document.body) return;
+		applyNativeSettings();
 		restoreBarHeight();
 		var observer = new MutationObserver(function (mutations) {
 			for (var i = 0; i < mutations.length; i++) {
@@ -1278,14 +2109,24 @@
 		}
 	} catch (e) {}
 
-	var api = {
+		var api = {
 		openDex: function (query) { openOverlay('dex', query); },
 		openTypes: function () { openOverlay('types'); },
-		openSettings: function () { openOverlay('settings'); },
+		openSettings: function (category) { openOverlay('settings', null, category); },
 		open: function (tab) { openOverlay(tab || 'dex'); },
 		close: closeOverlay,
 		resetBattleBar: resetBattleBar,
 		refreshBattleBars: scanBattleBars,
+		checkForUpdates: checkForUpdates,
+		showUpdatePopup: function (release) { showUpdatePopup(release || state.updateRelease); },
+		refreshSettings: refreshSettings,
 	};
+
+	// Apply saved native settings (zoom, motion, compact chat) right away.
+	applyNativeSettings();
+
+	// Check GitHub for a new release shortly after startup (native app only).
+	setTimeout(startupUpdateCheck, 2500);
+
 	window.PSNativeUI = api;
 })();

@@ -52,10 +52,104 @@ impl Theme {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default)]
-#[serde(default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub theme: Theme,
+    pub auto_check_updates: bool,
+    pub dismissed_version: Option<String>,
+    pub hover_stats: bool,
+    pub reduce_motion: bool,
+    pub compact_chat: bool,
+    pub ui_zoom: u32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: Theme::Dark,
+            auto_check_updates: true,
+            dismissed_version: None,
+            hover_stats: true,
+            reduce_motion: false,
+            compact_chat: false,
+            ui_zoom: 100,
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseAsset {
+    pub name: String,
+    pub url: String,
+    #[serde(default)]
+    pub size: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct ReleaseInfo {
+    pub tag: String,
+    pub name: String,
+    #[serde(default)]
+    pub body: String,
+    #[serde(default)]
+    pub published_at: String,
+    #[serde(default)]
+    pub html_url: String,
+    #[serde(default)]
+    pub prerelease: bool,
+    #[serde(default)]
+    pub draft: bool,
+    #[serde(default)]
+    pub assets: Vec<ReleaseAsset>,
+}
+
+#[derive(Deserialize)]
+struct RawAsset {
+    name: String,
+    #[serde(default)]
+    size: u64,
+    browser_download_url: String,
+}
+
+#[derive(Deserialize)]
+struct RawRelease {
+    tag_name: String,
+    name: Option<String>,
+    body: Option<String>,
+    published_at: Option<String>,
+    html_url: String,
+    #[serde(default)]
+    prerelease: bool,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    assets: Vec<RawAsset>,
+}
+
+impl RawRelease {
+    fn into_info(self) -> ReleaseInfo {
+        ReleaseInfo {
+            name: self.name.unwrap_or_else(|| self.tag_name.clone()),
+            tag: self.tag_name,
+            body: self.body.unwrap_or_default(),
+            published_at: self.published_at.unwrap_or_default(),
+            html_url: self.html_url,
+            prerelease: self.prerelease,
+            draft: self.draft,
+            assets: self
+                .assets
+                .into_iter()
+                .map(|a| ReleaseAsset {
+                    name: a.name,
+                    url: a.browser_download_url,
+                    size: a.size,
+                })
+                .collect(),
+        }
+    }
 }
 
 /// Menu handles that need to be updated when the theme changes.
@@ -156,6 +250,7 @@ fn init_script(settings: &Settings) -> String {
         "portable": portable_dir().is_some(),
         "platform": std::env::consts::OS,
         "version": env!("CARGO_PKG_VERSION"),
+        "settings": settings,
     });
     format!("window.__PSNATIVE__ = {payload};")
 }
@@ -178,7 +273,8 @@ fn is_in_app_host(url: &Url) -> bool {
 }
 
 fn apply_theme(app: &AppHandle, theme: Theme) -> Result<(), String> {
-    let settings = Settings { theme };
+    let mut settings = load_settings(app);
+    settings.theme = theme;
     save_settings(app, &settings)?;
 
     if let Some(menu) = app.try_state::<ThemeMenu>() {
@@ -290,6 +386,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .build()?;
 
     let help = SubmenuBuilder::new(app, "Help")
+        .item(&MenuItemBuilder::with_id("check-updates", "Check for updates").build(app)?)
+        .separator()
         .item(&MenuItemBuilder::with_id("help-changelog", "Changelog").build(app)?)
         .item(&MenuItemBuilder::with_id("help-source", "Source code (AGPL-3.0)").build(app)?)
         .item(&MenuItemBuilder::with_id("help-showdown", "Pokémon Showdown website").build(app)?)
@@ -307,6 +405,152 @@ fn open_external(app: &AppHandle, url: &str) {
 #[tauri::command]
 fn get_theme(app: AppHandle) -> String {
     load_settings(&app).theme.as_str().to_string()
+}
+
+#[tauri::command]
+fn get_native_settings(app: AppHandle) -> Settings {
+    load_settings(&app)
+}
+
+#[tauri::command]
+fn save_native_settings(app: AppHandle, settings: Settings) -> Result<Settings, String> {
+    let mut next = settings;
+    next.ui_zoom = next.ui_zoom.clamp(70, 160);
+    let old_theme = load_settings(&app).theme;
+    save_settings(&app, &next)?;
+    if old_theme != next.theme {
+        if let Some(menu) = app.try_state::<ThemeMenu>() {
+            let _ = menu.dark.set_checked(next.theme == Theme::Dark);
+            let _ = menu.light.set_checked(next.theme == Theme::Light);
+        }
+    }
+    Ok(next)
+}
+
+const RELEASES_API: &str =
+    "https://api.github.com/repos/doomAWL2/PokemonShowdownNative/releases?per_page=30";
+
+async fn fetch_releases(client: &Client) -> Result<Vec<ReleaseInfo>, String> {
+    let response = client
+        .get(RELEASES_API)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach GitHub: {e}"))?;
+    let status = response.status();
+    if status.as_u16() == 403 || status.as_u16() == 429 {
+        return Err("GitHub rate limit reached. Try again in a few minutes.".into());
+    }
+    if !status.is_success() {
+        return Err(format!("GitHub returned {status}"));
+    }
+    let raw: Vec<RawRelease> = response
+        .json()
+        .await
+        .map_err(|e| format!("Could not read the release list: {e}"))?;
+    Ok(raw.into_iter().map(RawRelease::into_info).collect())
+}
+
+#[tauri::command]
+async fn check_updates(state: State<'_, LoginProxyState>) -> Result<Vec<ReleaseInfo>, String> {
+    fetch_releases(&state.client).await
+}
+
+/// Downloads the Windows installer of a chosen release and starts it.
+#[tauri::command]
+async fn install_release(
+    app: AppHandle,
+    tag: String,
+    state: State<'_, LoginProxyState>,
+) -> Result<String, String> {
+    if tag.is_empty()
+        || !tag
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    {
+        return Err(format!("invalid release tag: {tag}"));
+    }
+    let url =
+        format!("https://api.github.com/repos/doomAWL2/PokemonShowdownNative/releases/tags/{tag}");
+    let response = state
+        .client
+        .get(&url)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .send()
+        .await
+        .map_err(|e| format!("Could not reach GitHub: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("Release {tag} was not found on GitHub."));
+    }
+    let release: RawRelease = response
+        .json()
+        .await
+        .map_err(|e| format!("Could not read the release: {e}"))?;
+    let asset = release
+        .assets
+        .iter()
+        .find(|a| a.name == "PokemonShowdown-Setup-x64.exe")
+        .or_else(|| {
+            release
+                .assets
+                .iter()
+                .find(|a| a.name.to_ascii_lowercase().ends_with(".exe"))
+        })
+        .ok_or_else(|| format!("Release {tag} has no Windows installer."))?;
+
+    let download = state
+        .client
+        .get(&asset.browser_download_url)
+        .send()
+        .await
+        .map_err(|e| format!("Could not download the installer: {e}"))?;
+    if !download.status().is_success() {
+        return Err(format!(
+            "Could not download the installer (HTTP {}).",
+            download.status()
+        ));
+    }
+    let bytes = download
+        .bytes()
+        .await
+        .map_err(|e| format!("Could not save the installer: {e}"))?;
+    let path = std::env::temp_dir().join(format!("PokemonShowdownNative-{tag}-Setup.exe"));
+    fs::write(&path, &bytes).map_err(|e| format!("Could not write the installer: {e}"))?;
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new(&path)
+            .spawn()
+            .map_err(|e| format!("Could not start the installer: {e}"))?;
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            // Give the UI a moment to show the status, then close so the
+            // installer can replace the running files.
+            std::thread::sleep(std::time::Duration::from_millis(900));
+            handle.exit(0);
+        });
+        Ok(format!("Installer for {tag} started. The app will close."))
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = app;
+        Ok(format!("Installer saved to {}", path.display()))
+    }
+}
+
+#[tauri::command]
+fn open_url(app: AppHandle, url: String) -> Result<(), String> {
+    if !url.starts_with("https://github.com/doomAWL2/PokemonShowdownNative")
+        && !url.starts_with("https://pokemonshowdown.com")
+    {
+        return Err("URL is not allowed".into());
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -362,7 +606,16 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![get_theme, set_theme, login_query])
+        .invoke_handler(tauri::generate_handler![
+            get_theme,
+            set_theme,
+            login_query,
+            get_native_settings,
+            save_native_settings,
+            check_updates,
+            install_release,
+            open_url
+        ])
         .menu(build_menu)
         .on_menu_event(|app, event| {
             let id = event.id().as_ref().to_string();
@@ -394,6 +647,7 @@ pub fn run() {
                 "open-dex" => client_eval(app, "window.PSNativeUI && window.PSNativeUI.openDex();"),
                 "open-types" => client_eval(app, "window.PSNativeUI && window.PSNativeUI.openTypes();"),
                 "open-settings" => client_eval(app, "window.PSNativeUI && window.PSNativeUI.openSettings();"),
+                "check-updates" => client_eval(app, "window.PSNativeUI && window.PSNativeUI.openSettings('updates');"),
                 "help-changelog" => open_external(app, concat!("https://github.com/doomAWL2/PokemonShowdownNative", "/blob/main/CHANGELOG.md")),
                 "help-source" => open_external(app, REPO_URL),
                 "help-showdown" => open_external(app, "https://pokemonshowdown.com"),
