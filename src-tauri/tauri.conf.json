@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Pokémon Showdown!",
+  "version": "0.1.0",
+  "identifier": "com.doomawl2.pokemonshowdownnative",
+  "build": {
+    "beforeBuildCommand": "node scripts/prepare-dist.mjs",
+    "frontendDist": "../play.pokemonshowdown.com"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "category": "Game",
+    "shortDescription": "Pokémon Showdown! desktop client",
+    "longDescription": "A native desktop client for Pokémon Showdown! with a modern interface, light and dark themes, and built-in tools.",
+    "copyright": "Pokémon Showdown client: AGPL-3.0. Pokémon is a trademark of Nintendo.",
+    "license": "AGPL-3.0-only",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "both",
+        "installerIcon": "icons/icon.ico",
+        "languages": [
+          "English"
+        ],
+        "displayLanguageSelector": false,
+        "installerHooks": "nsis/hooks.nsh"
+      }
+    }
+  }
+}

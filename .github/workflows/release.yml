@@ -1,0 +1,90 @@
+# Builds the Windows installer and the portable zip.
+# Trigger: push a tag like v0.1.0, or run the workflow by hand.
+name: Release (Windows)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install client dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Fetch the Showdown server (used to build game data)
+        run: |
+          mkdir -p caches
+          git clone --depth 1 https://github.com/smogon/pokemon-showdown.git caches/pokemon-showdown
+          cd caches/pokemon-showdown
+          npm install --ignore-scripts --no-audit --no-fund
+          node build
+
+      - name: Fetch username colours from the live site (falls back to empty)
+        run: |
+          curl -fsSL https://play.pokemonshowdown.com/config/colors.json -o config/colors.json || echo '{}' > config/colors.json
+
+      - name: Build the client and game data
+        run: node build full
+
+      - name: Build the installer
+        run: npx tauri build
+
+      - name: Make the portable zip
+        run: |
+          set -e
+          STAGE="PokemonShowdown-Portable"
+          rm -rf "$STAGE" && mkdir "$STAGE"
+          cp src-tauri/target/release/pokemon-showdown-native.exe "$STAGE/Pokemon Showdown.exe"
+          : > "$STAGE/portable"
+          printf '%s\r\n' \
+            "Pokémon Showdown! (portable)" \
+            "" \
+            "Run 'Pokemon Showdown.exe'. Settings are saved in this folder," \
+            "because the 'portable' file next to the exe marks this as a portable copy." \
+            "Requires Microsoft Edge WebView2 (included in Windows 10 and 11)." \
+            "" \
+            "The client is open source (AGPL-3.0): https://github.com/doomAWL2/PokemonShowdownNative" \
+            > "$STAGE/README.txt"
+          cp LICENSE "$STAGE/LICENSE.txt"
+          powershell -NoProfile -Command "Compress-Archive -Path 'PokemonShowdown-Portable/*' -DestinationPath 'PokemonShowdown-Portable-x64.zip' -Force"
+
+      - name: Collect release files
+        run: |
+          set -e
+          cp "src-tauri/target/release/bundle/nsis/"*-setup.exe "PokemonShowdown-Setup-x64.exe"
+          ls -la PokemonShowdown-Setup-x64.exe PokemonShowdown-Portable-x64.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pokemon-showdown-windows
+          path: |
+            PokemonShowdown-Setup-x64.exe
+            PokemonShowdown-Portable-x64.zip
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            PokemonShowdown-Setup-x64.exe
+            PokemonShowdown-Portable-x64.zip
+          generate_release_notes: true

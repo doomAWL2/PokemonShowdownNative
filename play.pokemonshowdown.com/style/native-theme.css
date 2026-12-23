@@ -1,0 +1,185 @@
+/*
+ * Pokémon Showdown! native theme.
+ *
+ * Loaded after the client's own styles. The client puts the class "dark" on
+ * <body> for dark mode, so the palettes below are scoped to body and
+ * body.dark. Dark mode is the default; the app can switch it.
+ *
+ * Design rules for this theme: flat surfaces, thin borders, small corner
+ * radii (3px at most), no gradients or glows, one accent colour.
+ */
+
+body {
+	--ps-bg: #f2f3f5;
+	--ps-surface: #ffffff;
+	--ps-surface-2: #e9ebef;
+	--ps-border: #cdd2da;
+	--ps-text: #1c1f25;
+	--ps-muted: #5a6170;
+	--ps-accent: #c73a45;
+	--ps-accent-text: #a82a35;
+	--ps-focus: #2f6fd6;
+	--ps-radius: 3px;
+	--ps-font: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+body.dark {
+	--ps-bg: #121417;
+	--ps-surface: #1a1d22;
+	--ps-surface-2: #242830;
+	--ps-border: #2e333d;
+	--ps-text: #e4e6eb;
+	--ps-muted: #9097a4;
+	--ps-accent: #e0505b;
+	--ps-accent-text: #ff8a92;
+	--ps-focus: #6aa3ff;
+}
+
+/* Base */
+body,
+body.dark {
+	background: var(--ps-bg);
+	color: var(--ps-text);
+	font-family: var(--ps-font);
+}
+
+a,
+a:visited {
+	color: var(--ps-accent-text);
+}
+
+/* Header and tabs */
+.header,
+.header-vertical,
+.maintabbarbottom,
+.mini-header,
+.dark .header,
+.dark .header-vertical,
+.dark .maintabbarbottom,
+.dark .mini-header {
+	background: var(--ps-surface) !important;
+	border-color: var(--ps-border) !important;
+	box-shadow: none !important;
+}
+
+.header h1,
+.header .logo {
+	color: var(--ps-text);
+}
+
+/* Panels, popups and windows */
+.ps-room,
+.ps-room-light,
+.ps-popup,
+.mini-window,
+.mini-window-contents,
+.mainmenu,
+.readable-bg,
+.chat-log,
+.battle-log {
+	background: var(--ps-surface) !important;
+	color: var(--ps-text);
+}
+
+.ps-popup,
+.mini-window {
+	border: 1px solid var(--ps-border);
+	border-radius: var(--ps-radius);
+	box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+}
+
+.ps-popup h3,
+.mini-window-header {
+	color: var(--ps-text);
+	border-bottom: 1px solid var(--ps-border);
+}
+
+.ps-popup p.error {
+	color: var(--ps-accent-text);
+}
+
+/* Buttons */
+.button,
+button.button {
+	background: var(--ps-surface-2);
+	color: var(--ps-text);
+	border: 1px solid var(--ps-border);
+	border-radius: var(--ps-radius);
+	box-shadow: none;
+	text-shadow: none;
+}
+
+.button:hover {
+	background: var(--ps-border);
+	border-color: var(--ps-border);
+	color: var(--ps-text);
+}
+
+.button:active,
+.button.cur {
+	background: var(--ps-accent);
+	border-color: var(--ps-accent);
+	color: #ffffff;
+}
+
+.button.big,
+.button.mainmenu1,
+.button.mainmenu2,
+.button.mainmenu3,
+.button.mainmenu4,
+.button.mainmenu5,
+.button.mainmenu6 {
+	background: var(--ps-surface-2);
+	border-color: var(--ps-border);
+	color: var(--ps-text);
+}
+
+.button.big:hover {
+	background: var(--ps-accent);
+	border-color: var(--ps-accent);
+	color: #ffffff;
+}
+
+/* Inputs */
+input[type="text"],
+input[type="password"],
+input[type="search"],
+input[type="number"],
+textarea,
+select,
+.textbox,
+.select {
+	background: var(--ps-bg);
+	color: var(--ps-text);
+	border: 1px solid var(--ps-border);
+	border-radius: var(--ps-radius);
+}
+
+input:focus,
+textarea:focus,
+select:focus,
+.textbox:focus {
+	outline: 2px solid var(--ps-focus);
+	outline-offset: -1px;
+}
+
+/* Selection */
+::selection {
+	background: var(--ps-focus);
+	color: #ffffff;
+}
+
+/* Scrollbars (WebView2 / Chromium) */
+::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+	background: var(--ps-border);
+	border-radius: 0;
+}
+
+::-webkit-scrollbar-track {
+	background: transparent;
+}
