@@ -2,6 +2,12 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-23
+
+### Fixed
+- **Update now** no longer fails with `Could not start the installer: The requested operation requires elevation. (os error 740)`. The Windows installer needs admin rights, so when the app is not elevated it is now started through a UAC prompt (`Start-Process -Verb RunAs`). If the UAC prompt is cancelled or refused, the app shows the reason and stays open. When the app already has admin rights, the installer starts directly as before.
+- Version bumped to `0.4.1` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.lock`.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

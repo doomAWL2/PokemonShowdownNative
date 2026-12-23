@@ -394,9 +394,7 @@ async fn install_release(
 
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new(&path)
-            .spawn()
-            .map_err(|e| format!("Could not start the installer: {e}"))?;
+        start_installer(&path)?;
         let handle = app.clone();
         std::thread::spawn(move || {
             // Give the UI a moment to show the status, then close so the
@@ -412,6 +410,53 @@ async fn install_release(
         let _ = app;
         Ok(format!("Installer saved to {}", path.display()))
     }
+}
+
+/// Starts the downloaded Windows installer. The NSIS installer needs admin
+/// rights, so a direct start from a non-elevated app fails with OS error 740
+/// (ERROR_ELEVATION_REQUIRED). In that case the installer is started through
+/// PowerShell `Start-Process -Verb RunAs`, which shows the UAC prompt.
+#[cfg(target_os = "windows")]
+fn start_installer(path: &std::path::Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const ERROR_ELEVATION_REQUIRED: i32 = 740;
+
+    match std::process::Command::new(path).spawn() {
+        Ok(_) => return Ok(()),
+        Err(e) if e.raw_os_error() == Some(ERROR_ELEVATION_REQUIRED) => {}
+        Err(e) => return Err(format!("Could not start the installer: {e}")),
+    }
+
+    let quoted = path.to_string_lossy().replace('\'', "''");
+    let script = format!(
+        "$ErrorActionPreference = 'Stop'; try {{ Start-Process -FilePath '{quoted}' -Verb RunAs -ErrorAction Stop }} catch {{ Write-Output $_.Exception.Message; exit 1 }}"
+    );
+    let output = std::process::Command::new("powershell.exe")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &script,
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| format!("Could not start the installer: {e}"))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let reason = if !stderr.is_empty() {
+        stderr
+    } else if !stdout.is_empty() {
+        stdout
+    } else {
+        "the UAC prompt was closed or refused".to_string()
+    };
+    Err(format!("Could not start the installer: {reason}"))
 }
 
 /// Fetches a Pokédex page from Pokémon Database or the Showdown dex. The web
