@@ -13,24 +13,25 @@ Each release has two files:
 
 Requires Microsoft Edge WebView2, which is included in Windows 10 and 11. The installer downloads it if it's missing.
 
-## Status
+See [CHANGELOG.md](CHANGELOG.md) for every change, and the release notes for a short summary of each release.
 
-**Working in this release**
+## Features (v0.2.0)
 
-- Native window, menu bar, and taskbar icon.
-- Dark mode by default, with light mode. Switch from **View** in the menu, or from the client's Options. Your choice is saved.
-- Installer and portable build.
-- Native menu: Teambuilder and Pokédex, Ladder, Music and sound, zoom, reload.
-- Everything the official client does: chat rooms, battles, teambuilder, ladder, tournaments, replays, and the type chart.
+- **Online and login.** Connects directly to the Showdown game server and sends login server queries through a Rust proxy with saved cookies, so login works from the app.
+- **New interface.** Sharp, shaped design in dark and light themes for the header, room tabs, main menu, chat, battle screen, move and switch buttons, teambuilder, ladder, popups and inputs. Switch theme from **View** in the menu, the Settings window, or the client's Options. The choice is saved.
+- **Pokédex popup.** Search species, view sprites, types, base stats, abilities, evolution chain and type matchups.
+- **Type chart.** Built-in 18×18 attacking/defending type chart.
+- **Settings window.** Theme, mute, music volume slider, effects volume slider, sound panel shortcut, battle bar reset and About.
+- **Resizable battle bar.** Drag the handle above the move and switch buttons; the height is remembered.
+- **Hover stats.** Hover a Pokémon in a battle to see types, abilities and base stats.
+- **Everything the official client does:** chat rooms, battles, teambuilder, ladder, tournaments, replays, and the client's own sound panel and type chart.
+- **Native menu:** Teambuilder, Pokédex, Type chart, Ladder, Music & sound, Settings, theme switch, zoom, reload, Changelog, source code and website links.
 
-**Not finished yet**
+### Known limits
 
-- **Layout redesign.** This release changes colours, surfaces, and corner radii. The layout is still the classic Showdown layout. The redesign is the next big step.
-- **Dedicated Pokédex popup.** The Pokédex currently opens the Teambuilder's search.
-- **Resizable battle bar.** Not built yet.
-- **Hover stats and music sliders.** These come from the official client. They are present but not yet restyled.
-- **Login and popup windows.** Not tested against the live server in this release.
-- **Windows testing.** This release has been compiled and launched on Linux only. The first real Windows build happens in GitHub Actions.
+- The Windows build is compiled in GitHub Actions; this release was built and checked on Linux only. Live login and battles were checked against the live server in a browser with the native flag, but not inside the packaged Windows app.
+- The icon is based on a 32×32 source, so it looks soft at large sizes.
+- Sprites and animated sprite data load from the live Showdown servers at runtime, so the app needs internet access.
 
 ## Building
 
@@ -53,16 +54,17 @@ npm run native:build    # build the installer (Windows) or the bare app elsewher
 
 ### Releases
 
-Pushing a tag such as `v0.1.0` runs `.github/workflows/release.yml` on Windows. It builds the installer and the portable zip, then attaches both to a GitHub Release.
+Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml` on Windows. It builds the installer and the portable zip, then publishes a GitHub Release with the notes from `.github/release-notes/<tag>.md` and attaches `CHANGELOG.md`.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
 | `play.pokemonshowdown.com/` | The Showdown client (upstream source, plus `style/native-theme.css`) |
-| `src-tauri/` | The Rust shell: window, menu, saved settings, installer config |
+| `src-tauri/` | The Rust shell: window, menu, saved settings, login proxy, installer config |
 | `src-tauri/nsis/hooks.nsh` | Installer page with the desktop-shortcut and theme choices |
-| `scripts/` | `prepare-dist.mjs` (writes the entry page) and `native-bootstrap.js` (keeps the theme in sync) |
+| `scripts/` | `prepare-dist.mjs` (writes the entry page), `native-ui.js`/`native-ui.css` (Pokédex, type chart, settings, hover stats, battle bar), and `native-bootstrap.js` (theme sync) |
+| `CHANGELOG.md` | Full change log for every release |
 | `.github/workflows/release.yml` | Windows build and release |
 
 ## Credits and licence

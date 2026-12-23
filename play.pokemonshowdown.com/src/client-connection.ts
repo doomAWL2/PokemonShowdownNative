@@ -281,6 +281,14 @@ export class PSStorage {
 			if (this.loaded === true) return;
 			return this.loaded;
 		}
+		if ((window as any).__PSNATIVE__?.native) {
+			// Native desktop app: the page is served from the app origin, not
+			// from play.pokemonshowdown.com, so the website's cross-origin
+			// iframe handshake cannot work. Connect directly instead; login
+			// queries go through the Rust proxy (see rawQuery below).
+			Config.server ||= Config.defaultserver;
+			return;
+		}
 		if (Config.testclient) {
 			return;
 		} else if (`${location.protocol}//${location.hostname}` === PSStorage.origin) {
@@ -447,12 +455,25 @@ PSConnection.connect();
 
 export const PSLoginServer = new class {
 	rawQuery(act: string, data: PostData): Promise<string | null> {
+		data.act = act;
+		if ((window as any).__PSNATIVE__?.native) {
+			const invoke = (window as any).__TAURI_INTERNALS__?.invoke;
+			if (invoke) {
+				const form: Record<string, string> = {};
+				for (const key in data) {
+					const value = data[key];
+					form[key] = value === undefined || value === null ? ''
+						: typeof value === 'boolean' ? (value ? '1' : '') : String(value);
+				}
+				return Promise.resolve(invoke('login_query', { serverId: PS.server.id, data: form }))
+					.catch(() => null);
+			}
+		}
 		// commenting out because for some reason this is working in Chrome????
 		// if (location.protocol === 'file:') {
 		// 	alert("Sorry, login server queries don't work in the testclient. To log in, see README.md to set up testclient-key.js");
 		// 	return Promise.resolve(null);
 		// }
-		data.act = act;
 		let url = '/~~' + PS.server.id + '/action.php';
 		if (location.pathname.endsWith('.html')) {
 			url = 'https://' + Config.routes.client + url;

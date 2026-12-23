@@ -2,7 +2,8 @@
 //
 // Run after `node build full`. It:
 //   1. checks that the built client is complete,
-//   2. writes index.html from index-new.html with the native theme and bootstrap,
+//   2. writes index.html from index-new.html with the native theme, native UI
+//      and bootstrap,
 //   3. points the animated-sprite data at the live site (it is too large to bundle).
 
 import fs from 'node:fs';
@@ -30,16 +31,20 @@ if (missing.length) {
 	process.exit(1);
 }
 
-// Bootstrap script ships with the repo and is copied next to the client.
+// Native scripts and styles ship with the repo and are copied next to the client.
 fs.mkdirSync(path.join(client, 'native'), { recursive: true });
 fs.copyFileSync(path.join(root, 'scripts', 'native-bootstrap.js'), path.join(client, 'native', 'bootstrap.js'));
+fs.copyFileSync(path.join(root, 'scripts', 'native-ui.js'), path.join(client, 'native', 'native-ui.js'));
+fs.copyFileSync(path.join(root, 'scripts', 'native-ui.css'), path.join(client, 'style', 'native-ui.css'));
 
 let html = fs.readFileSync(path.join(client, 'index-new.html'), 'utf8');
 
-// 1. Theme stylesheet, after the client's own styles so it can override them.
+// 1. Theme stylesheets, after the client's own styles so they can override them.
 html = html.replace(
 	'<link rel="stylesheet" href="/style/teambuilder.css?" />',
-	'<link rel="stylesheet" href="/style/teambuilder.css?" />\n\t<link rel="stylesheet" href="/style/native-theme.css?" />'
+	'<link rel="stylesheet" href="/style/teambuilder.css?" />\n' +
+	'\t<link rel="stylesheet" href="/style/native-theme.css?" />\n' +
+	'\t<link rel="stylesheet" href="/style/native-ui.css?" />'
 );
 
 // 2. Theme choice from the app, available before anything else runs.
@@ -55,9 +60,10 @@ html = html
 	.replace('<script defer src="/data/pokedex-mini-bw.js?"></script>',
 		'<script defer src="https://play.pokemonshowdown.com/data/pokedex-mini-bw.js"></script>');
 
-// 4. Bootstrap runs last, once the client is up.
+// 4. Native UI and bootstrap run last, once the client is up.
 html = html.replace(
 	'</body></html>',
+	'\t<script defer src="/native/native-ui.js"></script>\n' +
 	'\t<script defer src="/native/bootstrap.js"></script>\n\n</body></html>'
 );
 

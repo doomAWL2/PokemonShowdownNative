@@ -23,3 +23,6 @@ src-tauri/gen/
 .DS_Store
 Thumbs.db
 *.log
+
+# Copied into the client by scripts/prepare-dist.mjs
+play.pokemonshowdown.com/style/native-ui.css
