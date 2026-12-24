@@ -67,7 +67,6 @@ pub struct Settings {
     pub showdex_button: bool,
     pub showdex_open_at_start: bool,
     pub showdex_battle_calc: bool,
-    pub three_d_sprites: bool,
 }
 
 impl Default for Settings {
@@ -86,7 +85,6 @@ impl Default for Settings {
             showdex_button: true,
             showdex_open_at_start: false,
             showdex_battle_calc: true,
-            three_d_sprites: true,
         }
     }
 }

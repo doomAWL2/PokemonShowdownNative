@@ -2,87 +2,24 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
-## [2.0.0] - 2026-12-24
-
-### Added
-- **Fullscreen battle screen.** When a battle is on screen, the battle fills the whole window: no sidebar, no chat column, and the stage scaled up until it covers the window, so there are no black bars. Two small buttons in the top-left corner open the app sidebar (rooms and menu) and the battle log as drawers over the battle; Esc or a click on the backdrop closes them. The setting **Settings → Battle → Fullscreen battle** turns it off and brings back the classic side-by-side layout with chat.
-- **HP panels, team rows and trainer names in the native style.** The HP bars are flat, dark, angular panels like the classic native battle UI: player bottom-left, opponent top-right, with name, ♂/♀, Lv., HP bar, `hp/maxhp` and status chip. Doubles and FFA stack the extra panels above (player) or below (opponent). Trainer cards are a flat row with a trainer name chip and pokéball tiles. Hover a tile to see the Pokémon in it when revealed (animated sprite, name, level, types, HP bar and numbers, status, item) or an "Unrevealed Pokémon" card; hover a trainer name to see the trainer avatar in a popup.
-- **Fight menu in the classic command-deck style.** Only the move menu is shown (plus its Battle / Switch tabs): a 2 × 2 grid of flat, angular, type-coloured move tiles with type and PP, the gimmick button of the format (Dynamax, Mega Evolution, Z-Moves, Terastallize, Ultra Burst) and the Switch list. The replay command deck, the "What will X do?" line and the Skip button are hidden; after a battle only the small Rematch bar shows. A new turn opens the move list right away.
-- **Sword/Shield stadium arenas.** The arena is a real Pokémon Sword/Shield stadium screenshot again (Wyndon, Turffield, Hulbury, Motostoke, Ballonlea, Circhester, Hammerlocke, Standard), picked by the battle's Showdown backdrop group and scaled to cover the stage. The code-drawn stadium and the generator-made outdoor pictures are no longer used.
-- **2D fallback in the new layout.** Pokémon without a 3D model (and all sprites with 3D off) keep their GIF sprite, placed on the near / far ground line in the near / far slot (doubles: side by side), shrunk to the 3D model size so big GIFs do not hide the field.
-
-### Changed
-- **One 3D field, one camera for the whole battle.** All Pokémon are drawn with a single shared camera (about 11.5° above the pitch, 2 m high), with its horizon on the horizon of the stadium picture. The player's Pokémon stands left of centre (x 218 of the 640-wide stage, about 5 m from the camera), the opponent right of centre (x 438, about 8.6 m away). They now face each other: the opponent turns its face toward the player's Pokémon, and the player's Pokémon turns its back to the camera with its head toward the opponent. Sizes follow from real height and distance (near 28 %, far 16.5 % of the stage height per metre, with the same min/max limits; wide Pokémon are scaled down to 62 %). The contact shadow is made from the model's own ground points (feet, paws, tail) laid on the pitch plane, so feet and shadow sit in the same perspective as the stadium.
-- **Doubles and FFA on the same field.** Partners of each side stand side by side (132 layout px apart, about 1.3 m near and 2.2 m far), with the opponent team behind on the right; the camera fit for every move stays the same. Doubles and FFA models are drawn at 80 % scale, and the 2D GIF fallback uses the same slots.
-- Native scripts and styles in the app page now carry a cache token that changes with each build.
-- Version bumped to `2.0.0` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.lock` and `extension/manifest.json`.
-
-### Fixed
-- The enemy Pokémon now faces the player's Pokémon and the player's Pokémon turns toward the enemy (both were turned the wrong way and looked past each other).
-- Pokémon look like they stand on the pitch: they share one camera and perspective with the stadium, and their shadows follow their feet.
-- The battle stage re-scales on a window resize in fullscreen (Showdown's own breakpoint check would not see the change).
-- Team tiles in fullscreen no longer show the old text tooltip; the native popup replaces it.
-- Empty team slots are hidden and unrevealed slots show a clean pokéball tile.
-
-## [1.9.0] - 2026-12-24
-
-### Fixed
-- **3D sprites are no longer cut off while they move.** Every Pokémon now gets a canvas with extra room on all sides (55% of its sprite box more, kept inside the battle stage), so moving parts stay inside the view: the idle sway, a mane, a tail, wings, attacks and hit reactions. Before, the canvas was only the 2D sprite box, so any movement past the box edge was cut off (for example Tauros's mane and tail).
-- **The camera is fitted to the model's real perspective silhouette.** The viewer now projects points from every idle pose of the model and solves the camera distance, pitch and sideways offset, so the model's outline sits centred in its canvas and its lowest point rests on the arena floor line. Before, the fit used flat (orthographic) bounds, so a model with depth (a quadruped, or a model seen at an angle) sat off-centre and its near side was cut off.
-- The contact shadow now sits under the points that touch the ground (paws, feet, tail tip) instead of the canvas centre.
-
-### Changed
-- The model keeps the size it has in the 2D sprite box; the bigger canvas is only for motion. Canvas resolution cap raised from 512 to 768 px so the bigger canvases stay sharp.
-- Version bumped to `1.9.0` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.lock` and `extension/manifest.json`.
-
-## [1.8.0] - 2026-12-24
-
-### Fixed
-- **3D sprites no longer sink into the ground.** Each model now stands upright on the ground line of the arena, and the camera sits above it and looks down at the field (about 17 degrees), like the arena camera does. Before, the model was leaned toward the viewer to fake the angle, which pushed a tail that points at the camera (Charizard's back sprite) below the ground line.
-- The ground line now matches the model's ground point (feet and tail at the same height) instead of its silhouette centre, so nothing on a model is drawn below the ground line and the contact shadow sits under it.
-- A model that stands low in its sprite box (a small opponent, or a far sprite with a tall box) is sized to the room above the ground line, so the top of the model is not cut off.
-
-## [1.7.0] - 2026-12-24
-
-### Added
-- **Outdoor arenas, 14 arenas in total.** With 3D sprites on, each battle now picks its arena at random from the group that fits the battle's backdrop. Six new outdoor pictures join the eight stadiums: country route, lake shore, forest clearing, snowy mountain valley, desert canyon and crystal cave. Snow backdrops pick from the snow stadium and the snow valley, water backdrops from the water stadium, the lake and so on. Groups are in `ARENA_SETS` in `scripts/native-3d.js`; pictures and source notes: `vendor/arenas/README.md`.
-
-### Changed
-- **3D sprites stand on the ground.** The models are now seen a little from above, like the arena camera looks down at the field (they lean toward the viewer). The feet of each model are put exactly on the near or far ground line of the arena picture, and a soft contact shadow is drawn under each model. Before, the models were seen straight on and could look pasted onto the picture.
-- Small opponents still reach the floor: a short sprite box is extended down to the ground line, and the model is placed with its feet there instead of in the middle of its sprite box.
-- The model fit now includes the tilt (fill 94% of the sprite box, was 84%), so tilted models stay inside their view and keep their size.
-
-## [1.6.0] - 2026-12-24
-
-### Added
-- **Game arenas in battles.** With 3D battle sprites on, battles now take place in a stadium arena from *Pokémon Sword and Shield* instead of the flat 2D backdrop. Eight arenas ship with the app (Wyndon, Turffield, Hulbury, Motostoke, Ballonlea, Circhester, Hammerlocke and the standard stadium). The battle's backdrop picks the arena: snow backdrops fight in the snow stadium, water backdrops in the water stadium, and so on. Weather and terrain text stays, without the 2D overlay picture. Arena pictures and source: `vendor/arenas/README.md`.
-- **Reworked battle side banners.** The player and opponent cards are now dark glass panels with a "YOUR TEAM" / "OPPONENT" label, the trainer name, a framed trainer portrait with a team colour strip, and the six team slots in a 2 × 3 grid. Doubles and FFA cards use a compact layout.
-
-### Changed
-- 3D sprites stand on the arena floor: the player's Pokémon stands on the near side of the pitch and the opponent on the far side. A short sprite box (small Pokémon) is extended down to that line, so a small opponent no longer hovers above the floor.
-- Enemy 3D sprites turn only a little toward the player's side (about 12 degrees) instead of about 26 degrees. Player back sprites keep the 150 degree turn.
-
-### Fixed
-- Tall 3D sprites (for example Iron Jugulis and Charizard back sprites) are no longer cut off behind the message bar. The model is sized from a union of 8 poses across the idle loop with 5% padding, filling 84% of the visible area, so moving wings and tails stay inside the view.
-
 ## [1.5.0] - 2026-12-24
 
-### Added
-- **3D battle sprites.** Battles show animated 3D models (Scarlet/Violet and Legends: Z-A, including the new Mega Evolutions) instead of the animated GIFs. The original sprite image stays in the battle scene, so positioning, switching and faint animations keep working; a canvas on top shows the model, turned 150 degrees for the back view (so part of the side still shows, like Showdown's back sprites) and playing the idle animation. 997 Showdown species and forms have a model (`manifest.json`); forms without their own model use the base species model, and anything not in the pack (Gigantamax forms, some older species) keeps the GIF. If a model fails to load, the GIF comes back.
-- **Shiny 3D models.** Shiny sprites also use 3D models (`manifest-shiny.json`, 984 species and forms). Their colours come from the games' shiny models. The eight forms without a shiny model (Pikachu's caps and three Ogerpon masks) keep the shiny GIF.
-- **Attack and hit animations.** Each model keeps four clips: the idle loop, a melee attack, a ranged attack and a hit reaction (renamed `idle`, `attack`, `special`, `hit`). The viewer hooks the battle scene so a Pokémon plays its melee attack for physical moves and its ranged attack for special moves when it uses a move, plays its hit reaction when it takes damage, and fades back to idle afterwards. The client's own lunge and effects still run on top.
-- **Settings → Battle → 3D battle sprites** (on by default) turns the 3D sprites off and back on without a reload. New setting `threeDSprites` in `settings.json`; old settings files default it to on. Hidden in the browser extension.
-- `vendor/pokemon3d/` ships the converted model pack: 992 normal and 984 shiny models from nostalgia64.com (Scarlet/Violet and Legends: Z-A), each reduced to idle, melee attack, ranged attack and hit clips with 320 px WebP base-colour textures (normal and occlusion maps dropped), non-posing animation channels removed, trimmed keyframes and Draco mesh compression (about 100–600 KB per model, about 500 MB in total). `vendor/three/` ships three.js r170 (MIT) with `GLTFLoader`, `DRACOLoader` and the Draco decoder. `scripts/prepare-dist.mjs` copies both to `/native/pokemon3d` and `/native/three` and adds the `three` import map.
-- `scripts/native-3d.js`: the 3D sprite viewer (desktop app only).
+The 1.5.0–2.0.0 release line (3D battle sprites and the fullscreen battle screen) is replaced. This release goes back to the classic battle layout with 2D animated sprites and keeps two things from that work: the stadium arenas and the reworked battle side cards.
 
-### Fixed
-- 3D battle sprites stay aligned with their GIF sprite when the battle stage is scaled to fit the window (smaller windows), and are sized to fill the sprite box (for example Lucario-Mega no longer looks tiny). Models are now measured in their battle idle pose instead of their bind pose and centred on their visible silhouette, so models with wide wings, long tails or a T-pose bind (for example Charizard) no longer look extremely small.
-- Damage numbers and other battle result text now draw above the 3D model instead of going behind it for a moment (the model canvas no longer forces itself above the battle effects layer).
-- Pokédex sprites for forms with hyphens (for example Rapidash-Galar and Gmax forms) now use Showdown's sprite id rule, so the right sprite loads; a form with no sprite of its own shows the base species sprite instead of a blank box.
-- The model converter maps each material to its own base-colour and emissive texture (shiny models use their shiny textures) and keeps pose-holding bones as constant tracks, so models keep their real colours and clean poses (checked on shiny Charizard, Absol and other models across idle, attack, special and hit).
+### Added
+- **Game arenas.** Every battle now takes place in a stadium from *Pokémon Sword and Shield* instead of the flat 2D backdrop: Wyndon, Turffield, Hulbury, Motostoke, Ballonlea, Circhester, Hammerlocke and the standard stadium (pictures in `vendor/arenas/`, copied to `/native/arenas` by `scripts/prepare-dist.mjs`). `scripts/native-arenas.js` draws the picture on a canvas behind the battle and picks the stadium from the battle's own backdrop (snow → Circhester, water → Hulbury, forest → Turffield, cave → Hammerlocke, dark → Ballonlea, desert → Motostoke, city → Wyndon or the standard stadium, meadow → Wyndon, Turffield, Motostoke or the standard stadium). The picture is placed so its floor lines meet the bottom of the player's and the opponent's sprite boxes, covers the whole battle stage and replaces the 2D backdrop; weather banners keep their text. If the pictures are missing (browser extension), the normal backdrop stays.
+- **Reworked battle side cards.** The player and opponent cards are dark glass panels with a **Your team** / **Opponent** label, the trainer name, a framed trainer portrait with a team colour strip and the six team slots in a 2 × 3 grid; doubles and FFA cards use a compact layout.
+- **Hover cards and Pokédex sprites for new forms.** `spriteIdOf` in `scripts/native-ui.js` builds the sprite id like Showdown's own `Dex.species` (Rapidash-Galar → `rapidash-galar`, Charizard-Mega-X → `charizard-megax`, Charizard-Gmax → `charizard-gmax`, Totem forms drop the suffix), and a form without a sprite of its own falls back to its base species sprite.
+- Native scripts and styles in the app page carry a cache token that changes with each build.
+
+### Removed
+- **3D battle sprites**: the model pack `vendor/pokemon3d/`, three.js `vendor/three/`, `scripts/native-3d.js`, the 3D battle sprites setting (`threeDSprites` in `settings.json` and `three_d_sprites` in the Rust settings). Battles use Showdown's 2D animated sprites again.
+- **Fullscreen battle screen**: `scripts/native-battle.js`, the fullscreen battle setting, the battle HUD and the fullscreen move deck. Battles use the classic side-by-side layout with the chat column again.
+- The six generator-made outdoor arena pictures (`route`, `lake`, `woods`, `snowfield`, `canyon`, `cave`).
 
 ### Changed
-- Version bumped to `1.5.0` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.lock` and `extension/manifest.json`.
+- `extension/manifest.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json` are back at version `1.5.0`. An installed 2.0.0 updates to it from **Settings → Updates → Install this version**.
+- `scripts/prepare-dist.mjs` copies `scripts/native-arenas.js` and the eight stadium pictures and removes old 3D files from the client folder.
 
 ## [1.0.0] - 2026-12-24
 

@@ -11,8 +11,3 @@
 .psn-showdex-tab {
 	display: none !important;
 }
-
-/* 3D battle sprites ship with the desktop app only. */
-.psn-3d-setting-row {
-	display: none !important;
-}

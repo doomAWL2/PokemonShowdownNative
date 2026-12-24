@@ -1,12 +1,10 @@
 # Battle arena backgrounds
 
-These pictures are the battle arenas drawn behind the 3D sprites (desktop app
-only, v1.6.0–v1.9.0 and again since v2.0.0). Each battle picks one stadium at
-random from the group that fits the battle's normal Showdown backdrop (snow,
-water, forest, cave, desert, dark, city, meadow), so snow backdrops fight in
-Circhester and water backdrops in Hulbury.
-
-Only the eight Sword/Shield stadium screenshots are used since v2.0.0:
+These eight pictures are the battle arenas drawn behind the Pokémon by
+`scripts/native-arenas.js` (v1.5.0). Each battle picks one stadium from the
+group that fits the battle's normal Showdown backdrop (snow, water, forest,
+cave, desert, dark, city, meadow), so snow backdrops fight in Circhester and
+water backdrops in Hulbury.
 
 | File | Place |
 | --- | --- |
@@ -19,11 +17,7 @@ Only the eight Sword/Shield stadium screenshots are used since v2.0.0:
 | `hammerlocke.jpg` | Hammerlocke Stadium (cave) |
 | `standard.jpg` | Standard stadium (city, meadow) |
 
-`ARENA_SETS` in `scripts/native-3d.js` holds the groups.
-
-The six outdoor pictures (`route`, `lake`, `woods`, `snowfield`, `canyon`,
-`cave`) were image-generator paintings and are **not used** since v2.0.0.
-They stay in this folder for history only and are not copied into the app.
+`ARENA_SETS` in `scripts/native-arenas.js` holds the groups.
 
 ## Source
 

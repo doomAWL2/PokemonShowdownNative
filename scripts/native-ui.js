@@ -143,8 +143,6 @@
 			showdexButton: raw.showdexButton !== false,
 			showdexOpenAtStart: !!raw.showdexOpenAtStart,
 			showdexBattleCalc: raw.showdexBattleCalc !== false,
-			threeDSprites: raw.threeDSprites !== false,
-			battleFullscreen: raw.battleFullscreen !== false,
 		};
 	}
 
@@ -183,7 +181,6 @@
 			} catch (e) {}
 			refreshShowdexTab();
 		}
-		syncThreeDSprites();
 		if (!s.hoverStats) hideHoverCard();
 		updateDockBadge();
 	}
@@ -213,37 +210,6 @@
 		}
 		if (root && state.open && state.tab === 'settings') refreshSettings();
 		return promise;
-	}
-
-	/* 3D battle sprites (desktop app only, models ship under /native/pokemon3d). */
-	var threeDModule = null;
-	var threeDLoading = false;
-
-	function threeDAvailable() {
-		var info = nativeInfo();
-		return !!info.native && !isExtension();
-	}
-
-	function syncThreeDSprites() {
-		var want = threeDAvailable() && !!loadNativeSettings().threeDSprites;
-		if (!want) {
-			if (threeDModule) threeDModule.setEnabled(false);
-			return;
-		}
-		if (threeDModule) {
-			threeDModule.setEnabled(true);
-			return;
-		}
-		if (threeDLoading) return;
-		threeDLoading = true;
-		import('/native/native-3d.js').then(function (mod) {
-			threeDModule = mod;
-			threeDLoading = false;
-			mod.setEnabled(!!loadNativeSettings().threeDSprites);
-		}).catch(function (err) {
-			threeDLoading = false;
-			console.warn('3D battle sprites are not available:', err);
-		});
 	}
 
 	function openUrl(url) {
@@ -1434,14 +1400,6 @@
 											'<div><div class="psn-setting-title">Hover stats in battle</div><div class="psn-setting-desc">Show types, abilities and base stats when you hover a Pokémon.</div></div>' +
 											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="hoverStats" aria-label="Hover stats in battle"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
 										'</div>' +
-										'<div class="psn-setting-row psn-3d-setting-row">' +
-											'<div><div class="psn-setting-title">3D battle sprites</div><div class="psn-setting-desc">Show animated 3D models for Pokémon in battle. Pokémon without a 3D model keep their normal animated sprite.</div></div>' +
-											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="threeDSprites" aria-label="3D battle sprites"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
-										'</div>' +
-										'<div class="psn-setting-row">' +
-											'<div><div class="psn-setting-title">Fullscreen battle</div><div class="psn-setting-desc">Show battles on a fullscreen battle screen: white HP plates, team pokéball rows and a move deck over the arena. Turn off for the classic side-by-side layout with chat.</div></div>' +
-											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="battleFullscreen" aria-label="Fullscreen battle"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
-										'</div>' +
 																			'</section>' +
 								'</section>' +
 								'<section class="psn-settings-cat" data-psn-settings-pane="chat" role="tabpanel">' +
@@ -2389,8 +2347,6 @@
 		syncSwitchInputs('[data-psn-native-setting="showdexButton"]', s.showdexButton);
 		syncSwitchInputs('[data-psn-native-setting="showdexOpenAtStart"]', s.showdexOpenAtStart);
 		syncSwitchInputs('[data-psn-native-setting="showdexBattleCalc"]', s.showdexBattleCalc);
-		syncSwitchInputs('[data-psn-native-setting="threeDSprites"]', s.threeDSprites);
-		syncSwitchInputs('[data-psn-native-setting="battleFullscreen"]', s.battleFullscreen);
 
 		var zoom = root.querySelector('#psn-zoom');
 		var zoomOut = root.querySelector('#psn-zoom-out');
@@ -3154,14 +3110,6 @@
 	}
 
 	function handleNativeSettingChanged(key) {
-		if (key === 'threeDSprites') {
-			syncThreeDSprites();
-			return;
-		}
-		if (key === 'battleFullscreen') {
-			if (window.PSNativeBattle && typeof window.PSNativeBattle.refresh === 'function') window.PSNativeBattle.refresh();
-			return;
-		}
 		if (key === 'hideUserlist') {
 			document.body.classList.toggle('psn-hide-userlist', !!loadNativeSettings().hideUserlist);
 			return;
@@ -3202,8 +3150,6 @@
 			showdexButton: true,
 			showdexOpenAtStart: false,
 			showdexBattleCalc: true,
-			threeDSprites: true,
-			battleFullscreen: true,
 		});
 		state.nativeSettings = defaults;
 		try { window.localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(defaults)); } catch (e) {}
@@ -3506,8 +3452,6 @@
 		if (target.closest('#psn-hovercard, #psn-overlay')) return;
 		var candidate = target.closest('.picon, .switchmenu button, .battle-log .battle-history, .battle-log .chat');
 		if (!candidate) return;
-		// The fullscreen battle UI has its own hover cards for the team icon rows.
-		if (document.body.classList.contains('psn-battle-full') && candidate.matches('.innerbattle .teamicons .picon')) return;
 		if (!inBattleRoom(candidate)) return;
 		if (candidate === state.hoverEl) return;
 		state.mouseX = ev.clientX;
@@ -3626,7 +3570,6 @@
 		showUpdatePopup: function (release) { showUpdatePopup(release || state.updateRelease); },
 		refreshSettings: refreshSettings,
 		toggleFullscreen: toggleFullscreen,
-		getSetting: function (key) { return loadNativeSettings()[key]; },
 	};
 
 	// Apply saved native settings (zoom, motion, compact chat) right away.

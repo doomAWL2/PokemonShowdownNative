@@ -2468,7 +2468,7 @@ dependencies = [
 
 [[package]]
 name = "pokemon-showdown-native"
-version = "2.0.0"
+version = "1.5.0"
 dependencies = [
  "cookie_store 0.21.1",
  "reqwest 0.12.28",
