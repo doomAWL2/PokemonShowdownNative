@@ -155,8 +155,10 @@ function buildModel(gltf, back) {
 	pivot.scale.setScalar(1 / maxDim);
 	var holder = new THREE.Group();
 	holder.add(pivot);
-	// 3D models face the camera; the back sprite needs to face away.
-	holder.rotation.y = back ? Math.PI : 0;
+	// 3D models face the camera. Back sprites face away, but only turn most of
+	// the way round (150 degrees, not 180) so some of the side still shows,
+	// like Showdown's back sprites.
+	holder.rotation.y = back ? (Math.PI * 5 / 6) : 0;
 	// Turn the model slightly so it reads well as a battle sprite.
 	scene.add(holder);
 	scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7280, 2.4));
