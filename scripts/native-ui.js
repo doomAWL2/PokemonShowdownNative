@@ -384,8 +384,37 @@
 		return '<span class="psn-badge" style="--psn-badge:' + color + '">' + esc(t) + '</span>';
 	}
 
+	/* Showdown sprite files use the base species plus the forme with a hyphen:
+	 * Rapidash-Galar is rapidash-galar.gif, Charizard-Mega-X is charizard-megax.gif,
+	 * Charizard-Gmax is charizard-gmax.gif. Raw BattlePokedex entries have no
+	 * spriteid, so build it with the same rules as Dex.species. */
+	function spriteIdOf(entry) {
+		if (!entry) return '';
+		if (entry.spriteid) return entry.spriteid;
+		var base = entry.baseSpecies || entry.name || entry.id || '';
+		var baseId = toId(base);
+		var id = entry.id || toId(entry.name || '');
+		if (!baseId) return id;
+		if (baseId === id) return baseId;
+		var forme = entry.forme || '';
+		if (!forme && entry.name && entry.name !== base) {
+			// Name is "Base-Forme" but the entry has no forme field.
+			var nameId = toId(entry.name);
+			if (nameId.indexOf(baseId) === 0 && nameId.length > baseId.length) {
+				forme = entry.name.slice(base.length).replace(/^[-\s]+/, '');
+			}
+		}
+		if (!forme) return baseId;
+		var spriteid = baseId + '-' + toId(forme);
+		if (/totem$/.test(spriteid)) spriteid = spriteid.slice(0, -5);
+		if (spriteid === 'greninja-bond') spriteid = 'greninja';
+		if (spriteid === 'rockruff-dusk') spriteid = 'rockruff';
+		if (/-$/.test(spriteid)) spriteid = spriteid.slice(0, -1);
+		return spriteid;
+	}
+
 	function spriteUrl(entry, animated) {
-		var id = (entry && (entry.spriteid || entry.id)) || '';
+		var id = spriteIdOf(entry);
 		if (!id) return '';
 		return SPRITE_BASE + (animated ? 'ani/' : 'gen5/') + encodeURIComponent(id) + (animated ? '.gif' : '.png');
 	}
@@ -730,7 +759,7 @@
 			var hit = map[toId(species.name)] || map[species.id];
 			if (hit) return hit;
 		}
-		return species.spriteid || species.id || toId(species.name);
+		return spriteIdOf(species) || species.id || toId(species.name);
 	}
 
 	function resolvePdbSlugCandidates(species) {
@@ -742,6 +771,7 @@
 				add(map[species.id]);
 			}
 			add(species.spriteid);
+			add(spriteIdOf(species));
 			add(species.id);
 			if (species.baseSpecies) add(toId(species.baseSpecies));
 			return out;
@@ -776,14 +806,27 @@
 	}
 
 	function spriteChain(species, mode) {
-		var id = (species && (species.spriteid || species.id)) || '';
+		var id = spriteIdOf(species);
 		if (!id) return [];
-		var showdownAnim = spriteUrl(species, true);
-		var showdownStatic = spriteUrl(species, false);
+		var showdownAnim = SPRITE_BASE + 'ani/' + encodeURIComponent(id) + '.gif';
+		var showdownStatic = SPRITE_BASE + 'gen5/' + encodeURIComponent(id) + '.png';
 		var list;
 		if (mode === 'icon') list = [pdbIconUrl(species), showdownStatic, showdownAnim];
 		else if (mode === 'static') list = [pdbStaticUrl(species), showdownStatic, showdownAnim];
 		else list = [showdownAnim, pdbAnimUrl(species), pdbStaticUrl(species), showdownStatic];
+		// New formes (for example some recent Mega Evolutions) can have no sprite
+		// of their own yet: show the base species sprite instead of a blank box.
+		if (species.baseSpecies) {
+			var base = { name: species.baseSpecies, id: toId(species.baseSpecies) };
+			var baseId = spriteIdOf(base);
+			if (baseId && baseId !== id) {
+				var baseAnim = SPRITE_BASE + 'ani/' + encodeURIComponent(baseId) + '.gif';
+				var baseStatic = SPRITE_BASE + 'gen5/' + encodeURIComponent(baseId) + '.png';
+				if (mode === 'icon') list.push(pdbIconUrl(base), baseStatic, baseAnim);
+				else if (mode === 'static') list.push(pdbStaticUrl(base), baseStatic, baseAnim);
+				else list.push(baseAnim, pdbStaticUrl(base), baseStatic);
+			}
+		}
 		var out = [];
 		for (var i = 0; i < list.length; i++) if (list[i] && out.indexOf(list[i]) < 0) out.push(list[i]);
 		return out;
