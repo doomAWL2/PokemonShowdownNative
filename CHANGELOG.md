@@ -2,7 +2,7 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-24
 
 ### Added
 - **3D battle sprites.** Battles show animated 3D models (Scarlet/Violet and Legends: Z-A, including the new Mega Evolutions) instead of the animated GIFs. The original sprite image stays in the battle scene, so positioning, switching and faint animations keep working; a canvas on top shows the model, turned 150 degrees for the back view (so part of the side still shows, like Showdown's back sprites) and playing the idle animation. 997 Showdown species and forms have a model (`manifest.json`); forms without their own model use the base species model, and anything not in the pack (Gigantamax forms, some older species) keeps the GIF. If a model fails to load, the GIF comes back.
@@ -16,6 +16,10 @@ All notable changes to Pokémon Showdown! Native. The format follows [Keep a Cha
 - 3D battle sprites stay aligned with their GIF sprite when the battle stage is scaled to fit the window (smaller windows), and are sized to fill the sprite box (for example Lucario-Mega no longer looks tiny). Models are now measured in their battle idle pose instead of their bind pose and centred on their visible silhouette, so models with wide wings, long tails or a T-pose bind (for example Charizard) no longer look extremely small.
 - Damage numbers and other battle result text now draw above the 3D model instead of going behind it for a moment (the model canvas no longer forces itself above the battle effects layer).
 - Pokédex sprites for forms with hyphens (for example Rapidash-Galar and Gmax forms) now use Showdown's sprite id rule, so the right sprite loads; a form with no sprite of its own shows the base species sprite instead of a blank box.
+- The model converter maps each material to its own base-colour and emissive texture (shiny models use their shiny textures) and keeps pose-holding bones as constant tracks, so models keep their real colours and clean poses (checked on shiny Charizard, Absol and other models across idle, attack, special and hit).
+
+### Changed
+- Version bumped to `1.5.0` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.lock` and `extension/manifest.json`.
 
 ## [1.0.0] - 2026-12-24
 

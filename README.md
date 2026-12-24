@@ -4,6 +4,20 @@ A native Windows desktop app for Pokémon Showdown!, built with [Tauri](https://
 
 The app is a Rust shell (small, fast, no bundled browser) around the Showdown web client, which is licensed **AGPL-3.0**. This project is therefore also AGPL-3.0. Any modified version you distribute must be published under the same license.
 
+![Shiny Pikachu using Thunderbolt on shiny Charizard in a battle with 3D battle sprites](docs/3d-battle.webp)
+
+## New in v1.5.0: 3D battle sprites
+
+Battles now show animated 3D models from *Pokémon Scarlet/Violet* and *Pokémon Legends: Z-A* instead of flat GIF sprites.
+
+- **Normal and shiny models.** 992 normal and 984 shiny species and forms. Shiny sprites keep their shiny colours in 3D too (the eight forms without a shiny model keep the shiny GIF).
+- **Real attack and hit animations.** Each Pokémon plays its idle loop, its melee attack for physical moves, its ranged attack for special moves, and its hit reaction when it takes damage.
+- **Correct size for every Pokémon.** Each model is measured in its battle idle pose and scaled to fill its sprite box, so a small model or a wide one with big wings no longer looks tiny or off-centre.
+- **Damage text stays above the model.** Damage numbers and other battle text draw on top of the 3D models, not behind them.
+- **Keep the GIFs if you want.** Turn it off in **Settings → Battle → 3D battle sprites**. Pokémon without a model (Gigantamax forms, some older species) always keep their normal GIF.
+
+The model pack is about 500 MB and comes with the installer. Conversion notes: [vendor/pokemon3d/README.md](vendor/pokemon3d/README.md).
+
 ## Download
 
 Each release has two files:
@@ -19,14 +33,14 @@ See [CHANGELOG.md](CHANGELOG.md) for every change, and the release notes for a s
 
 The same look and tools are also available as a Chromium browser extension for **Chrome, Edge, Vivaldi, Opera GX and Brave** (no store account needed). Download `ShowdownBrowserExtentionUI.zip` from the public release [extension-latest](https://github.com/doomAWL2/PokemonShowdownNative/releases/tag/extension-latest) or from the Actions artifact, unzip it, turn on Developer mode on your browser's extensions page and click **Load unpacked**. Then open https://play.pokemonshowdown.com/beta once to use the new Showdown client with the full sidebar layout. See [extension/README.md](extension/README.md) for details and limits.
 
-## Features (v1.0.0)
+## Features (v1.5.0)
 
+- **3D battle sprites (v1.5.0).** Battles show animated 3D models (Scarlet/Violet and Legends: Z-A, including the new Mega Evolutions) instead of the animated GIFs, with a front or back view that follows the battle scene. Normal and shiny sprites both use models (984 species and forms have a shiny model; the few without one keep the shiny GIF). Each model plays its idle loop, its melee or ranged attack when it uses a move, and its hit reaction when it takes damage; models are sized to fill the sprite box from their battle idle pose, and damage text draws above them. The pack covers 997 Showdown species and forms; Pokémon without a model (Gigantamax forms, some older species) keep their normal GIF sprite, and a model that fails to load falls back to the GIF too. Turn it off in **Settings → Battle → 3D battle sprites**. Source and conversion notes: `vendor/pokemon3d/README.md`.
 - **Sidebar and battle layout (v0.5.0–v0.5.1).** Hide and show the sidebar with the button in the sidebar header (the choice is remembered). In battles, the stage can grow up to 1.55× its base size, the move and switch deck is a little more compact so it fits without a scrollbar, and the battle chat fills the full-height right column. Battle rooms in the sidebar show the format badge above the player names.
 - **Update popup and version switcher.** The app checks GitHub for a newer release at start and offers **Update now** or **Not now**. Settings → Updates keeps the available update and lists every release, so you can install an older or newer version. Since v0.5.3, **Update now** downloads the update in the background with a download bar, runs the setup silently, restarts the app, and shows the change log with a **Close** button. If Windows asks for admin rights (UAC), choose **Yes**.
 - **Online and login.** Connects directly to the Showdown game server and sends login server queries through a Rust proxy with saved cookies, so login works from the app.
 - **New layout.** Left app sidebar, Home dashboard with Quick Battle hero and action tiles, battle command deck, modern chat feed and composer, and a clean geometric background. Sharp dark and light themes. Switch theme from Settings or the client's Options. The choice is saved.
 - **Showdex built in (v1.0.0).** Showdex v1.4.2 (damage calculator, Honkdex, Notedex, Teamdex) loads inside the desktop app. Open it from the floating **Showdex** tab on the right edge of the window or with **Alt+S**; it opens on start only when you turn that on. Showdex's telemetry is off. Source and changes: `vendor/showdex/`.
-- **3D battle sprites (unreleased).** Battles show animated 3D models (Scarlet/Violet and Legends: Z-A, including the new Mega Evolutions) instead of the animated GIFs, with a front or back view that follows the battle scene. Normal and shiny sprites both use models (984 species and forms have a shiny model; the few without one keep the shiny GIF). Each model plays its idle loop, its melee or ranged attack when it uses a move, and its hit reaction when it takes damage; models are sized to fill the sprite box from their battle idle pose. The pack covers 997 Showdown species and forms; Pokémon without a model (Gigantamax forms, some older species) keep their normal GIF sprite, and a model that fails to load falls back to the GIF too. Turn it off in **Settings → Battle → 3D battle sprites**. Source and conversion notes: `vendor/pokemon3d/README.md`.
 - **Settings with categories.** Appearance (theme, UI zoom, reduce motion, compact chat, start in fullscreen), Audio (mute, music, effects, notifications), Battle (hover stats, 3D battle sprites), Chat (compact chat, hide user list), Showdex (Showdex on/off, Showdex tab, open at start, calculator in battles), Updates and About (reset all settings).
 - **Pokédex popup (v0.4.0).** Pokémon Database general info (species category, Pokédex entries, training and breeding data) and moves learned per generation (Level up, TM/HM, Egg, Tutor, Other), Showdown ability descriptions and move descriptions, gen-aware type matchups, format/tier info that follows the battle format selected on Home (including Ubers), Pokémon Database sprites and animated sprites for every species and form, and a Generation selector (Gen 1–9 or battle select).
 - **Type chart.** Built-in 18×18 attacking/defending type chart with a Generation selector (Gen 1–9) so older-generation rules apply.
@@ -78,6 +92,7 @@ Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml` on Windows. 
 | `vendor/pokemon3d/` | 3D battle model pack (`*.glb`, `manifest.json`, `manifest-shiny.json`), copied to `/native/pokemon3d` by `scripts/prepare-dist.mjs`; see `README.md` there |
 | `vendor/three/` | three.js r170 (MIT) with `GLTFLoader`, `DRACOLoader` and the Draco decoder, copied to `/native/three` |
 | `CHANGELOG.md` | Full change log for every release |
+| `docs/` | Images used in this README |
 | `.github/workflows/release.yml` | Windows build and release |
 
 ## Credits and licence
