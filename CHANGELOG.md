@@ -2,6 +2,19 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-24
+
+### Added
+- **Game arenas in battles.** With 3D battle sprites on, battles now take place in a stadium arena from *Pokémon Sword and Shield* instead of the flat 2D backdrop. Eight arenas ship with the app (Wyndon, Turffield, Hulbury, Motostoke, Ballonlea, Circhester, Hammerlocke and the standard stadium). The battle's backdrop picks the arena: snow backdrops fight in the snow stadium, water backdrops in the water stadium, and so on. Weather and terrain text stays, without the 2D overlay picture. Arena pictures and source: `vendor/arenas/README.md`.
+- **Reworked battle side banners.** The player and opponent cards are now dark glass panels with a "YOUR TEAM" / "OPPONENT" label, the trainer name, a framed trainer portrait with a team colour strip, and the six team slots in a 2 × 3 grid. Doubles and FFA cards use a compact layout.
+
+### Changed
+- 3D sprites stand on the arena floor: the player's Pokémon stands on the near side of the pitch and the opponent on the far side. A short sprite box (small Pokémon) is extended down to that line, so a small opponent no longer hovers above the floor.
+- Enemy 3D sprites turn only a little toward the player's side (about 12 degrees) instead of about 26 degrees. Player back sprites keep the 150 degree turn.
+
+### Fixed
+- Tall 3D sprites (for example Iron Jugulis and Charizard back sprites) are no longer cut off behind the message bar. The model is sized from a union of 8 poses across the idle loop with 5% padding, filling 84% of the visible area, so moving wings and tails stay inside the view.
+
 ## [1.5.0] - 2026-12-24
 
 ### Added

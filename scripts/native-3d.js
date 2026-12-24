@@ -12,6 +12,11 @@
 // battle scene's move/damage methods to play the attack and hit clips once and
 // fade back to the idle loop.
 //
+// The battle backdrop is replaced with a stadium arena screenshot from Pokémon
+// Sword and Shield (/native/arenas) drawn behind the models, shifted so the
+// models stand on the pitch. The arena follows the battle's normal backdrop
+// image (snow stadium for a snow backdrop, water stadium for a water one...).
+//
 // Models are conversions of the Scarlet/Violet and Legends: Z-A models from
 // nostalgia64.com (free for educational use; Pokémon is a Nintendo/Game Freak
 // trademark). See vendor/pokemon3d/README.md.
@@ -25,7 +30,20 @@ var SHINY_MANIFEST_URL = '/native/pokemon3d/manifest-shiny.json';
 var MODEL_BASE = '/native/pokemon3d/';
 var SPRITE_RE = /\/sprites\/([a-z0-9-]+)\/([^/?#]+)\.(?:gif|png)(?:[?#]|$)/i;
 var MAX_RENDER = 512;
-var FILL = 0.86; // fraction of the sprite box the model's silhouette fills
+var FILL = 0.84; // fraction of the visible sprite box the model's silhouette fills
+// Enemy (front) sprites turn a little toward the player's Pokémon on the left
+// instead of facing the camera straight on. Player (back) sprites face away,
+// but only turn most of the way round (150 degrees, not 180) so some of the
+// side still shows, like Showdown's back sprites.
+var FRONT_TURN = -Math.PI / 15;
+var BACK_TURN = Math.PI * 5 / 6;
+var STAGE_MARGIN = 6; // px kept clear at the stage edges (layout px)
+var STAGE_BOTTOM_RESERVE = 72; // px at the bottom of the stage kept clear for the message bar
+var IDLE_SAMPLES = 8; // poses sampled across the idle loop to size the model
+var FIT_PAD = 1.05; // extra room for poses between the samples
+var BG_ASPECT = 16 / 9;
+var BG_MIN_W = 960;
+var BG_MAX_W = 1360;
 
 var enabled = false;
 var manifest = null;
@@ -39,6 +57,7 @@ var framebuffer = null; // {canvas, ctx, w, h}
 var rafId = 0;
 var lastTime = 0;
 var observer = null;
+var bgStages = new Map(); // .innerbattle element -> { canvas, ctx }
 
 function toId(text) {
 	return String(text || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
@@ -190,6 +209,7 @@ function buildModel(gltf, back) {
 	var mixer = null;
 	var actions = {};
 	var idleAction = null;
+	var idleDur = 0;
 	if (clips.length) {
 		mixer = new THREE.AnimationMixer(root);
 		for (var i = 0; i < clips.length; i++) {
@@ -203,31 +223,56 @@ function buildModel(gltf, back) {
 		idleAction = actions.idle;
 		idleAction.setLoop(THREE.LoopRepeat, Infinity);
 		idleAction.play();
-		var dur = clips[0].duration || 0;
-		idleAction.time = Math.min(dur * 0.35, 2);
+		idleDur = (idleAction.getClip && idleAction.getClip().duration) || clips[0].duration || 0;
+		idleAction.time = Math.min(idleDur * 0.35, 2);
 		mixer.update(0);
 		root.updateMatrixWorld(true);
 	}
 
-	// 3D models face the camera. Back sprites face away, but only turn most of
-	// the way round (150 degrees, not 180) so some of the side still shows,
-	// like Showdown's back sprites.
-	var angle = back ? (Math.PI * 5 / 6) : 0;
+	var angle = back ? BACK_TURN : FRONT_TURN;
 
 	// Center the model on its projected silhouette, not its bounding box, so
-	// long tails or wide wings do not push the body off-center.
+	// long tails or wide wings do not push the body off-center. Measure the
+	// union of several poses across the idle loop so parts that move (wings,
+	// tails, arms) stay inside the view.
 	var cos = Math.cos(angle), sin = Math.sin(angle);
 	root.position.sub(center);
-	root.updateMatrixWorld(true);
-	var vb = viewBounds(root, angle);
+	var idleHold = Math.min(idleDur * 0.35, 2);
+	var samples = idleDur > 0.05 ? IDLE_SAMPLES : 1;
+	var vb = null;
+	for (var s = 0; s < samples; s++) {
+		if (samples > 1) {
+			idleAction.time = idleDur * (s / samples);
+			mixer.update(0);
+		}
+		root.updateMatrixWorld(true);
+		var b = viewBounds(root, angle);
+		if (!vb) {
+			vb = b;
+		} else {
+			if (b.minX < vb.minX) vb.minX = b.minX;
+			if (b.maxX > vb.maxX) vb.maxX = b.maxX;
+			if (b.minY < vb.minY) vb.minY = b.minY;
+			if (b.maxY > vb.maxY) vb.maxY = b.maxY;
+			if (b.minZ < vb.minZ) vb.minZ = b.minZ;
+			if (b.maxZ > vb.maxZ) vb.maxZ = b.maxZ;
+		}
+	}
+	if (samples > 1) {
+		idleAction.time = idleHold;
+		mixer.update(0);
+		root.updateMatrixWorld(true);
+	}
 	var cx = (vb.minX + vb.maxX) / 2, cy = (vb.minY + vb.maxY) / 2, cz = (vb.minZ + vb.maxZ) / 2;
 	// Inverse rotation of (-cx, -cy, -cz) back into the holder's local space.
 	root.position.x += cos * -cx - sin * -cz;
 	root.position.y += -cy;
 	root.position.z += sin * -cx + cos * -cz;
 	root.updateMatrixWorld(true);
-	vb = viewBounds(root, angle);
-	var ext = { w: Math.max(vb.maxX - vb.minX, 0.001), h: Math.max(vb.maxY - vb.minY, 0.001) };
+	var ext = {
+		w: Math.max(vb.maxX - vb.minX, 0.001) * FIT_PAD,
+		h: Math.max(vb.maxY - vb.minY, 0.001) * FIT_PAD
+	};
 
 	var scene = new THREE.Scene();
 	var holder = new THREE.Group();
@@ -445,6 +490,7 @@ function scan() {
 	sprites.forEach(function (sp) {
 		if (!sp.img.isConnected) detach(sp);
 	});
+	syncBackgrounds();
 }
 
 function ensureObserver() {
@@ -475,11 +521,152 @@ function scheduleScan() {
 	});
 }
 
+// ---------------------------------------------------------------------------
+// Arena backgrounds
+// ---------------------------------------------------------------------------
+
+// The battle arena is a stadium screenshot from Pokémon Sword and Shield
+// (see vendor/arenas/README.md). The picture is drawn zoomed and shifted so
+// the floor lines up with the 3D models: the player's Pokémon stands on the
+// near side of the pitch and the opponent on the far side, both below the
+// wall at the back of the field.
+var ARENA_BASE = '/native/arenas/';
+// In the arena picture (fraction of the picture height): feet lines of the
+// player's Pokémon (near) and the opponent (far) as they stand in the game.
+var ARENA_NEAR_SRC = 0.86;
+var ARENA_FAR_SRC = 0.70;
+// On the battle stage (fraction of the stage height): feet lines of the near
+// and far 3D sprite models, about the bottom of their sprite boxes.
+var ARENA_NEAR_Y = 0.77;
+var ARENA_FAR_Y = 0.54;
+// Horizontal centre of the visible part of the picture (fraction of width).
+// The crop drops the side edges of the stadium.
+var ARENA_FOCUS_X = 0.5;
+
+var arenaImages = {}; // arena name -> { img, ok, failed }
+
+function arenaImage(name) {
+	var rec = arenaImages[name];
+	if (rec) return rec;
+	rec = { img: new Image(), ok: false, failed: false };
+	rec.img.onload = function () { rec.ok = true; };
+	rec.img.onerror = function () { rec.failed = true; };
+	rec.img.src = ARENA_BASE + name + '.jpg';
+	arenaImages[name] = rec;
+	return rec;
+}
+
+// Arena for each type of Showdown backdrop: snowy fields use the snow
+// stadium, water backdrops the water stadium, and so on.
+function pickBgTheme(backdrop) {
+	var s = String(backdrop || '').toLowerCase();
+	if (/snow|ice/.test(s)) return 'circhester';
+	if (/desert|sand/.test(s)) return 'motostoke';
+	if (/beach|shore|sea|ocean|water|river|aquacorde/.test(s)) return 'hulbury';
+	if (/forest/.test(s)) return 'turffield';
+	if (/cave|volcano|thunder|damp|earthy/.test(s)) return 'hammerlocke';
+	if (/dark|night/.test(s)) return 'ballonlea';
+	if (/city|library|arena|skypillar|drake|wallace|indoors/.test(s)) return 'standard';
+	return 'wyndon';
+}
+
+function backdropEl(stage) {
+	for (var i = 0; i < stage.children.length; i++) {
+		var el = stage.children[i];
+		if (el.classList && el.classList.contains('backdrop')) return el;
+	}
+	return null;
+}
+
+function attachBackground(stage) {
+	if (bgStages.has(stage)) return;
+	if (stage.querySelector(':scope > canvas.psn-3d-bg')) return;
+	var c = document.createElement('canvas');
+	c.className = 'psn-3d-bg';
+	c.setAttribute('aria-hidden', 'true');
+	c.width = 1280;
+	c.height = 720;
+	var bd = backdropEl(stage);
+	if (bd && bd.parentNode === stage) stage.insertBefore(c, bd.nextSibling);
+	else stage.insertBefore(c, stage.firstChild);
+	stage.classList.add('psn-3d-bg-on');
+	bgStages.set(stage, { canvas: c, ctx: c.getContext('2d'), name: '', w: 0, h: 0, ready: false });
+}
+
+function removeBackground(stage, rec) {
+	if (rec && rec.canvas && rec.canvas.parentNode) rec.canvas.parentNode.removeChild(rec.canvas);
+	if (stage) stage.classList.remove('psn-3d-bg-on');
+}
+
+function syncBackgrounds() {
+	var stages = document.querySelectorAll('.innerbattle');
+	for (var i = 0; i < stages.length; i++) attachBackground(stages[i]);
+	bgStages.forEach(function (rec, stage) {
+		if (!stage.isConnected) {
+			removeBackground(stage, rec);
+			bgStages.delete(stage);
+		}
+	});
+}
+
+// Draw the arena picture so that the picture's near and far feet lines land
+// on the near and far sprite feet lines of the stage.
+function drawArena(rec, arena) {
+	var c = rec.canvas, x = rec.ctx;
+	var w = c.width, h = c.height;
+	var zoom = (ARENA_NEAR_Y - ARENA_FAR_Y) / (ARENA_NEAR_SRC - ARENA_FAR_SRC);
+	var top = ARENA_NEAR_Y - zoom * ARENA_NEAR_SRC;
+	x.imageSmoothingEnabled = true;
+	x.imageSmoothingQuality = 'high';
+	if (!arena.ok) {
+		// Picture not loaded yet (or missing): plain field and stand colours.
+		var g = x.createLinearGradient(0, 0, 0, h);
+		g.addColorStop(0, '#3a4a5c');
+		g.addColorStop(0.46, '#3a4a5c');
+		g.addColorStop(0.47, '#4d7a4a');
+		g.addColorStop(1, '#3f6a3d');
+		x.fillStyle = g;
+		x.fillRect(0, 0, w, h);
+		return;
+	}
+	var img = arena.img;
+	var drawH = h * zoom;
+	var drawW = drawH * (img.naturalWidth / img.naturalHeight);
+	x.fillStyle = '#000000';
+	x.fillRect(0, 0, w, h);
+	x.drawImage(img, w * ARENA_FOCUS_X - drawW / 2, h * top, drawW, drawH);
+}
+
+function renderBackgrounds() {
+	if (!bgStages.size) return;
+	var dpr = Math.min(window.devicePixelRatio || 1, 2);
+	bgStages.forEach(function (rec, stage) {
+		var bd = backdropEl(stage);
+		var name = pickBgTheme(bd ? bd.style.backgroundImage : '');
+		var rect = stage.getBoundingClientRect();
+		var w = Math.round((rect.width || 640) * dpr);
+		w = Math.max(BG_MIN_W, Math.min(BG_MAX_W, w));
+		var h = Math.round(w / BG_ASPECT);
+		var arena = arenaImage(name);
+		if (rec.name === name && rec.w === w && rec.h === h && rec.ready === arena.ok) return;
+		if (rec.canvas.width !== w || rec.canvas.height !== h) {
+			rec.canvas.width = w;
+			rec.canvas.height = h;
+		}
+		rec.name = name;
+		rec.w = w;
+		rec.h = h;
+		rec.ready = arena.ok;
+		drawArena(rec, arena);
+	});
+}
+
 function draw(now) {
 	rafId = window.requestAnimationFrame(draw);
 	if (!enabled) return;
 	var dt = lastTime ? Math.min(0.1, (now - lastTime) / 1000) : 0;
 	lastTime = now;
+	renderBackgrounds();
 	if (!sprites.size) return;
 	var fb = getFramebuffer();
 	var gl = getRenderer();
@@ -499,13 +686,45 @@ function draw(now) {
 			if (sp.canvas.style.display !== 'none') sp.canvas.style.display = 'none';
 			return;
 		}
-		// Canvas resolution: match the displayed sprite box, capped.
-		var ratio = Math.min(1, MAX_RENDER / Math.max(r.width * dpr, r.height * dpr));
-		var pw = Math.max(8, Math.round(r.width * dpr * ratio));
-		var ph = Math.max(8, Math.round(r.height * dpr * ratio));
+		// Viewbox: the part of the sprite box that is really visible. It is
+		// clipped to the battle stage and kept above the message bar, so tall
+		// models (whose sprite box runs past the bottom of the stage) are not
+		// cut off, and the model is centered in the space it has.
+		var view = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+		var stage = img.closest ? img.closest('.innerbattle') : null;
+		if (stage && stage.offsetWidth && stage.offsetHeight) {
+			var sr = stage.getBoundingClientRect();
+			var scl = sr.width / stage.offsetWidth;
+			var scly = sr.height / stage.offsetHeight;
+			if (!scl || !isFinite(scl)) scl = 1;
+			if (!scly || !isFinite(scly)) scly = 1;
+			view.left = Math.max(view.left, sr.left + STAGE_MARGIN * scl);
+			view.top = Math.max(view.top, sr.top + STAGE_MARGIN * scly);
+			view.right = Math.min(view.right, sr.right - STAGE_MARGIN * scl);
+			view.bottom = Math.min(view.bottom, sr.bottom - STAGE_BOTTOM_RESERVE * scly);
+			// Stand on the arena floor: the feet of the model follow the pitch
+			// line of the arena picture (near side for the player, far side for
+			// the opponent). A short sprite box (small Pokémon) is extended down
+			// to that line so the model does not hover; a tall one stays as is.
+			var anchor = sr.top + (sp.back ? ARENA_NEAR_Y : ARENA_FAR_Y) * sr.height;
+			var footMargin = (1 - FILL) / 2;
+			var needBottom = (anchor - footMargin * view.top) / (1 - footMargin);
+			if (needBottom > view.bottom) {
+				view.bottom = Math.min(needBottom, sr.bottom - STAGE_BOTTOM_RESERVE * scly);
+			}
+		}
+		var vw = view.right - view.left, vh = view.bottom - view.top;
+		if (vw < 6 || vh < 6) {
+			if (sp.canvas.style.display !== 'none') sp.canvas.style.display = 'none';
+			return;
+		}
+		// Canvas resolution: match the displayed viewbox, capped.
+		var ratio = Math.min(1, MAX_RENDER / Math.max(vw * dpr, vh * dpr));
+		var pw = Math.max(8, Math.round(vw * dpr * ratio));
+		var ph = Math.max(8, Math.round(vh * dpr * ratio));
 		// The canvas is absolutely positioned inside the same container as the
 		// sprite image. The battle stage is often CSS-scaled to fit the window,
-		// so convert the image's screen box back into the container's layout
+		// so convert the viewbox's screen box back into the container's layout
 		// pixels (divide by the scale between layout and screen size).
 		var op = img.offsetParent || document.body;
 		var opr = op.getBoundingClientRect();
@@ -513,10 +732,10 @@ function draw(now) {
 		var sy = op.offsetHeight ? opr.height / op.offsetHeight : 1;
 		if (!sx || !isFinite(sx)) sx = 1;
 		if (!sy || !isFinite(sy)) sy = 1;
-		sp.canvas.style.left = ((r.left - opr.left) / sx - (op.clientLeft || 0) + op.scrollLeft) + 'px';
-		sp.canvas.style.top = ((r.top - opr.top) / sy - (op.clientTop || 0) + op.scrollTop) + 'px';
-		sp.canvas.style.width = (r.width / sx) + 'px';
-		sp.canvas.style.height = (r.height / sy) + 'px';
+		sp.canvas.style.left = ((view.left - opr.left) / sx - (op.clientLeft || 0) + op.scrollLeft) + 'px';
+		sp.canvas.style.top = ((view.top - opr.top) / sy - (op.clientTop || 0) + op.scrollTop) + 'px';
+		sp.canvas.style.width = (vw / sx) + 'px';
+		sp.canvas.style.height = (vh / sy) + 'px';
 		sp.canvas.style.opacity = String(opacity);
 		sp.canvas.style.display = 'block';
 		if (sp.mixer) sp.mixer.update(dt);
@@ -561,6 +780,14 @@ function start() {
 
 function stop() {
 	sprites.forEach(function (sp) { disposeEntry(sp); });
+	bgStages.forEach(function (rec, stage) { removeBackground(stage, rec); });
+	bgStages.clear();
+	Array.prototype.slice.call(document.querySelectorAll('canvas.psn-3d-bg')).forEach(function (el) {
+		if (el.parentNode) el.parentNode.removeChild(el);
+	});
+	Array.prototype.slice.call(document.querySelectorAll('.innerbattle.psn-3d-bg-on')).forEach(function (el) {
+		el.classList.remove('psn-3d-bg-on');
+	});
 	Array.prototype.slice.call(document.querySelectorAll('img.psn-3d-sprite')).forEach(function (img) {
 		img.classList.remove('psn-3d-sprite');
 		img.__psn3d = null;

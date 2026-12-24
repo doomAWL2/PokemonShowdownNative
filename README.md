@@ -4,19 +4,17 @@ A native Windows desktop app for Pokémon Showdown!, built with [Tauri](https://
 
 The app is a Rust shell (small, fast, no bundled browser) around the Showdown web client, which is licensed **AGPL-3.0**. This project is therefore also AGPL-3.0. Any modified version you distribute must be published under the same license.
 
-![Shiny Pikachu using Thunderbolt on shiny Charizard in a battle with 3D battle sprites](docs/3d-battle.webp)
+![Charizard and Pikachu on a Sword and Shield stadium arena, with 3D battle sprites and the new battle cards](docs/v1.6-battle.webp)
 
-## New in v1.5.0: 3D battle sprites
+## New in v1.6.0: game arenas and battle cards
 
-Battles now show animated 3D models from *Pokémon Scarlet/Violet* and *Pokémon Legends: Z-A* instead of flat GIF sprites.
+- **Sword & Shield stadium arenas.** With 3D sprites on, battles happen in a stadium from *Pokémon Sword and Shield* (Wyndon, Turffield, Hulbury, Motostoke, Ballonlea, Circhester, Hammerlocke or the standard stadium), chosen by the battle's backdrop. The picture is shifted so your Pokémon stands on the near side of the pitch and the opponent on the far side; small opponents are lowered onto the pitch instead of hovering.
+- **Reworked side cards.** The player and opponent cards show a "YOUR TEAM" / "OPPONENT" label, the name, a framed trainer portrait with a team colour strip, and the six team slots in a 2 × 3 grid. Doubles and FFA cards use a compact layout.
+- **No more cut-off Pokémon.** Tall models stay above the message bar, and each model is sized across the whole idle loop so moving wings and tails stay in view.
+- **Opponent faces your side.** Enemy 3D models turn a little toward your Pokémon (about 12 degrees) instead of facing the camera straight on; the player's back sprite keeps its 150 degree turn.
+- **Still 3D by default.** 992 normal and 984 shiny models with idle, attack, special and hit animations. Turn it off in **Settings → Battle → 3D battle sprites**.
 
-- **Normal and shiny models.** 992 normal and 984 shiny species and forms. Shiny sprites keep their shiny colours in 3D too (the eight forms without a shiny model keep the shiny GIF).
-- **Real attack and hit animations.** Each Pokémon plays its idle loop, its melee attack for physical moves, its ranged attack for special moves, and its hit reaction when it takes damage.
-- **Correct size for every Pokémon.** Each model is measured in its battle idle pose and scaled to fill its sprite box, so a small model or a wide one with big wings no longer looks tiny or off-centre.
-- **Damage text stays above the model.** Damage numbers and other battle text draw on top of the 3D models, not behind them.
-- **Keep the GIFs if you want.** Turn it off in **Settings → Battle → 3D battle sprites**. Pokémon without a model (Gigantamax forms, some older species) always keep their normal GIF.
-
-The model pack is about 500 MB and comes with the installer. Conversion notes: [vendor/pokemon3d/README.md](vendor/pokemon3d/README.md).
+Arena pictures are edited *Sword and Shield* screenshots: [vendor/arenas/README.md](vendor/arenas/README.md). Models: [vendor/pokemon3d/README.md](vendor/pokemon3d/README.md).
 
 ## Download
 
@@ -33,8 +31,9 @@ See [CHANGELOG.md](CHANGELOG.md) for every change, and the release notes for a s
 
 The same look and tools are also available as a Chromium browser extension for **Chrome, Edge, Vivaldi, Opera GX and Brave** (no store account needed). Download `ShowdownBrowserExtentionUI.zip` from the public release [extension-latest](https://github.com/doomAWL2/PokemonShowdownNative/releases/tag/extension-latest) or from the Actions artifact, unzip it, turn on Developer mode on your browser's extensions page and click **Load unpacked**. Then open https://play.pokemonshowdown.com/beta once to use the new Showdown client with the full sidebar layout. See [extension/README.md](extension/README.md) for details and limits.
 
-## Features (v1.5.0)
+## Features (v1.6.0)
 
+- **Game arenas and battle cards (v1.6.0).** With 3D sprites on, battles take place in a *Pokémon Sword and Shield* stadium arena (eight arenas, chosen by the battle's backdrop). The models stand on the pitch: the player's Pokémon on the near side and the opponent on the far side. The player and opponent cards show a "YOUR TEAM" / "OPPONENT" label, a framed trainer portrait and the team in a 2 × 3 slot grid; doubles and FFA cards are compact.
 - **3D battle sprites (v1.5.0).** Battles show animated 3D models (Scarlet/Violet and Legends: Z-A, including the new Mega Evolutions) instead of the animated GIFs, with a front or back view that follows the battle scene. Normal and shiny sprites both use models (984 species and forms have a shiny model; the few without one keep the shiny GIF). Each model plays its idle loop, its melee or ranged attack when it uses a move, and its hit reaction when it takes damage; models are sized to fill the sprite box from their battle idle pose, and damage text draws above them. The pack covers 997 Showdown species and forms; Pokémon without a model (Gigantamax forms, some older species) keep their normal GIF sprite, and a model that fails to load falls back to the GIF too. Turn it off in **Settings → Battle → 3D battle sprites**. Source and conversion notes: `vendor/pokemon3d/README.md`.
 - **Sidebar and battle layout (v0.5.0–v0.5.1).** Hide and show the sidebar with the button in the sidebar header (the choice is remembered). In battles, the stage can grow up to 1.55× its base size, the move and switch deck is a little more compact so it fits without a scrollbar, and the battle chat fills the full-height right column. Battle rooms in the sidebar show the format badge above the player names.
 - **Update popup and version switcher.** The app checks GitHub for a newer release at start and offers **Update now** or **Not now**. Settings → Updates keeps the available update and lists every release, so you can install an older or newer version. Since v0.5.3, **Update now** downloads the update in the background with a download bar, runs the setup silently, restarts the app, and shows the change log with a **Close** button. If Windows asks for admin rights (UAC), choose **Yes**.

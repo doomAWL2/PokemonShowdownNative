@@ -122,6 +122,15 @@ if (fs.existsSync(packSrc)) {
 	console.log('Copied 3D battle sprite pack (' + fs.readdirSync(packSrc).length + ' files)');
 }
 
+// Battle arena backgrounds (Sword/Shield stadium screenshots) ship under
+// /native/arenas. See vendor/arenas/README.md for the source.
+const arenasSrc = path.join(root, 'vendor', 'arenas');
+if (fs.existsSync(arenasSrc)) {
+	fs.rmSync(path.join(client, 'native', 'arenas'), { recursive: true, force: true });
+	fs.cpSync(arenasSrc, path.join(client, 'native', 'arenas'), { recursive: true });
+	console.log('Copied arena backgrounds (' + fs.readdirSync(arenasSrc).filter(f => /\.jpg$/.test(f)).length + ' files)');
+}
+
 // Showdex (standalone build) ships under /showdex. It is Showdex v1.4.2
 // (AGPL-3.0): see vendor/showdex/README-native.md for the source and changes.
 const showdexSrc = path.join(root, 'vendor', 'showdex');

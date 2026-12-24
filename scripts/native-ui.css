@@ -3056,3 +3056,219 @@ canvas.psn-3d-canvas {
 	/* No z-index: the damage text / result layer is appended after the sprites,
 	 * so it must stay above the model canvas. */
 }
+
+/* Fake 3D battle background drawn by native-3d.js (replaces the 2D backdrop). */
+.innerbattle > canvas.psn-3d-bg {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 100%;
+	height: 100%;
+	display: block;
+	pointer-events: none;
+}
+.innerbattle.psn-3d-bg-on > .backdrop {
+	display: none !important;
+}
+/* Weather / terrain banners keep their text but drop the flat 2D overlay. */
+.innerbattle.psn-3d-bg-on > .weather {
+	background: none !important;
+}
+.innerbattle.psn-3d-bg-on > .weather em {
+	color: #ffffff !important;
+	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 10px rgba(0, 0, 0, 0.55) !important;
+}
+
+/* ------------------------------------------------------------------ */
+/* Battle side banners: trainer name, avatar and team                  */
+/* ------------------------------------------------------------------ */
+
+.innerbattle > .leftbar,
+.innerbattle > .rightbar {
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	background: linear-gradient(180deg, rgba(9, 12, 17, 0.88) 0%, rgba(9, 12, 17, 0.7) 55%, rgba(9, 12, 17, 0.84) 100%);
+	backdrop-filter: blur(5px) saturate(1.15);
+	border: 0;
+	color: #ffffff;
+	box-sizing: border-box;
+	overflow: hidden;
+	z-index: 2;
+}
+
+.innerbattle > .leftbar {
+	box-shadow: inset 0 3px 0 var(--ps-accent), 4px 0 18px rgba(0, 0, 0, 0.28);
+}
+
+.innerbattle > .rightbar {
+	box-shadow: inset 0 3px 0 var(--ps-accent-2), -4px 0 18px rgba(0, 0, 0, 0.28);
+}
+
+.innerbattle > .leftbar > .trainer,
+.innerbattle > .rightbar > .trainer {
+	position: relative;
+	left: auto;
+	right: auto;
+	bottom: auto;
+	flex: 1 1 0;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	align-content: start;
+	justify-items: center;
+	column-gap: 2px;
+	row-gap: 0;
+	margin: 0;
+	padding: 10px 4px 8px;
+	text-align: center;
+	box-sizing: border-box;
+	overflow: hidden;
+}
+
+.innerbattle .trainer > strong,
+.innerbattle .trainer > .trainersprite,
+.innerbattle .trainer > .badges {
+	grid-column: 1 / -1;
+}
+
+/* Small label above the name: which side of the battle this card belongs to. */
+.innerbattle .trainer::before {
+	grid-column: 1 / -1;
+	display: block;
+	margin-bottom: 4px;
+	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif);
+	font-size: 7px;
+	font-weight: 800;
+	letter-spacing: 0.16em;
+	line-height: 1;
+	text-transform: uppercase;
+}
+
+.innerbattle .leftbar .trainer::before {
+	content: "Your team";
+	color: var(--ps-accent);
+}
+
+.innerbattle .rightbar .trainer::before {
+	content: "Opponent";
+	color: var(--ps-accent-2);
+}
+
+.innerbattle .trainer > strong {
+	display: block;
+	max-width: 100%;
+	margin: 0 0 7px;
+	padding: 0 2px;
+	font-family: var(--ps-font-display, var(--ps-font, sans-serif));
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.01em;
+	line-height: 1.2;
+	color: #ffffff;
+	text-shadow: none;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	box-sizing: border-box;
+}
+
+.innerbattle .trainer > .trainersprite {
+	position: relative;
+	width: 66px;
+	height: 66px;
+	max-width: none;
+	max-height: none;
+	margin: 0 auto 10px;
+	background-color: rgba(255, 255, 255, 0.07);
+	background-repeat: no-repeat;
+	background-position: center bottom;
+	background-size: contain;
+	border: 1px solid rgba(255, 255, 255, 0.22);
+	border-radius: 1px;
+	box-shadow: 0 3px 0 rgba(0, 0, 0, 0.38), inset 0 0 0 2px rgba(0, 0, 0, 0.3);
+	box-sizing: border-box;
+	opacity: 1;
+}
+
+/* Team colour strip along the bottom of the portrait. */
+.innerbattle .trainer > .trainersprite::after {
+	content: "";
+	position: absolute;
+	left: -1px;
+	right: -1px;
+	bottom: -1px;
+	height: 3px;
+}
+
+.innerbattle .leftbar .trainer > .trainersprite::after {
+	background: var(--ps-accent);
+}
+
+.innerbattle .rightbar .trainer > .trainersprite::after {
+	background: var(--ps-accent-2);
+}
+
+.innerbattle .trainer > .badges {
+	display: flex;
+	justify-content: center;
+	gap: 2px;
+	margin: -4px 0 6px;
+}
+
+.innerbattle .trainer > .badges img {
+	width: 14px !important;
+	height: 14px !important;
+	padding: 0 !important;
+}
+
+/* Team grid: the two icon rows become two columns of three slots. */
+.innerbattle .trainer > .teamicons {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 3px;
+	width: auto;
+	height: auto;
+	margin: 0;
+	padding: 8px 0 0;
+	border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* The client appends an empty icon row after every six slots. */
+.innerbattle .trainer > .teamicons:empty {
+	display: none;
+}
+
+.innerbattle .trainer .picon {
+	display: block;
+	width: 40px;
+	height: 30px;
+	margin: 0;
+	padding: 0;
+	background-color: rgba(10, 14, 20, 0.45) !important;
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 1px;
+	box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+	box-sizing: content-box;
+	image-rendering: pixelated;
+}
+
+/* Doubles / FFA: two trainer cards share the bar, so keep them compact. */
+.innerbattle .leftbar:has(.trainer + .trainer) .trainer,
+.innerbattle .rightbar:has(.trainer + .trainer) .trainer {
+	padding-top: 6px;
+}
+.innerbattle .leftbar:has(.trainer + .trainer) .trainer > .trainersprite,
+.innerbattle .rightbar:has(.trainer + .trainer) .trainer > .trainersprite {
+	width: 44px;
+	height: 44px;
+	margin-bottom: 6px;
+}
+.innerbattle .leftbar:has(.trainer + .trainer) .trainer > .teamicons,
+.innerbattle .rightbar:has(.trainer + .trainer) .trainer > .teamicons {
+	padding-top: 5px;
+	gap: 2px;
+	zoom: 0.8;
+}
