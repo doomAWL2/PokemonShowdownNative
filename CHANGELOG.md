@@ -2,6 +2,13 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2026-12-24
+
+### Fixed
+- **3D sprites no longer sink into the ground.** Each model now stands upright on the ground line of the arena, and the camera sits above it and looks down at the field (about 17 degrees), like the arena camera does. Before, the model was leaned toward the viewer to fake the angle, which pushed a tail that points at the camera (Charizard's back sprite) below the ground line.
+- The ground line now matches the model's ground point (feet and tail at the same height) instead of its silhouette centre, so nothing on a model is drawn below the ground line and the contact shadow sits under it.
+- A model that stands low in its sprite box (a small opponent, or a far sprite with a tall box) is sized to the room above the ground line, so the top of the model is not cut off.
+
 ## [1.7.0] - 2026-12-24
 
 ### Added

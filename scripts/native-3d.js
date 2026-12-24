@@ -16,9 +16,9 @@
 // stadiums from Pokémon Sword and Shield and outdoor fields in the same
 // style. The battle's normal backdrop image picks a group of arenas (snow,
 // water, forest, cave, ...) and one of them is picked at random. The picture
-// is shifted so the models stand on the ground: the feet of each model are
-// put on the near or far ground line, and the model is seen a little from
-// above, like the arena camera looks down at the field.
+// is shifted so the models stand on the ground: each model stands upright on
+// the near or far ground line of the picture, with a camera above it that
+// looks down at the field like the arena camera does.
 //
 // Models are conversions of the Scarlet/Violet and Legends: Z-A models from
 // nostalgia64.com (free for educational use; Pokémon is a Nintendo/Game Freak
@@ -33,8 +33,11 @@ var SHINY_MANIFEST_URL = '/native/pokemon3d/manifest-shiny.json';
 var MODEL_BASE = '/native/pokemon3d/';
 var SPRITE_RE = /\/sprites\/([a-z0-9-]+)\/([^/?#]+)\.(?:gif|png)(?:[?#]|$)/i;
 var MAX_RENDER = 512;
-var FILL = 0.94; // fraction of the visible sprite box the model's silhouette fills
-var MODEL_TILT = 0.22; // radians: models lean toward the viewer, seen from above
+var FILL = 0.86; // fraction of the visible sprite box the model's silhouette fills
+// Height of the camera above the ground point, in radians (about 17 degrees):
+// the model is seen a little from above, like the arena camera sees the field.
+// The model itself stays upright, so its feet and tail rest on the ground.
+var MODEL_ELEVATION = 0.30;
 // Enemy (front) sprites turn a little toward the player's Pokémon on the left
 // instead of facing the camera straight on. Player (back) sprites face away,
 // but only turn most of the way round (150 degrees, not 180) so some of the
@@ -267,7 +270,9 @@ function buildModel(gltf, back) {
 		mixer.update(0);
 		root.updateMatrixWorld(true);
 	}
-	var cx = (vb.minX + vb.maxX) / 2, cy = (vb.minY + vb.maxY) / 2, cz = (vb.minZ + vb.maxZ) / 2;
+	// Center the model left-right and front-back on its silhouette, and set its
+	// lowest point (feet, tail) on the ground at y = 0.
+	var cx = (vb.minX + vb.maxX) / 2, cy = vb.minY, cz = (vb.minZ + vb.maxZ) / 2;
 	// Inverse rotation of (-cx, -cy, -cz) back into the holder's local space.
 	root.position.x += cos * -cx - sin * -cz;
 	root.position.y += -cy;
@@ -282,11 +287,7 @@ function buildModel(gltf, back) {
 	var holder = new THREE.Group();
 	holder.rotation.y = angle;
 	holder.add(root);
-	// Lean the model toward the viewer so it is seen a little from above.
-	var tilt = new THREE.Group();
-	tilt.rotation.x = MODEL_TILT;
-	tilt.add(holder);
-	scene.add(tilt);
+	scene.add(holder);
 	scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7280, 2.4));
 	var dir = new THREE.DirectionalLight(0xffffff, 1.7);
 	dir.position.set(1.2, 2.2, 3);
@@ -734,7 +735,7 @@ function draw(now) {
 			// the opponent). The viewbox is extended down to that line, so a
 			// short sprite box (small Pokémon) still reaches the floor.
 			feetY = sr.top + (sp.back ? ARENA_NEAR_Y : ARENA_FAR_Y) * sr.height;
-			var needBottom = Math.min(feetY + 5 * scly, sr.bottom - STAGE_BOTTOM_RESERVE * scly);
+			var needBottom = Math.min(feetY + 10 * scly, sr.bottom - STAGE_BOTTOM_RESERVE * scly);
 			if (needBottom > view.bottom) view.bottom = needBottom;
 		}
 		var vw = view.right - view.left, vh = view.bottom - view.top;
@@ -768,26 +769,34 @@ function draw(now) {
 		sp.canvas.style.opacity = String(opacity);
 		sp.canvas.style.display = 'block';
 		if (sp.mixer) sp.mixer.update(dt);
-		// Fit the model's (idle-pose) silhouette to the sprite box. The model
-		// is tilted toward the viewer (MODEL_TILT), so it looks a little
-		// smaller than a level view; the distance includes the tilt. The
-		// camera is then raised so the feet land on the floor line, which is
-		// how the arena camera sees a Pokémon standing on the field.
+		// The model stands upright on the ground point (y = 0 in its scene).
+		// The camera sits in front of it and above it (elevation
+		// MODEL_ELEVATION), aimed so that the ground point lands on the floor
+		// line of the arena picture (targetNdc). Everything on the model is at
+		// or above y = 0, so the tail and feet rest on the ground and nothing
+		// goes through it.
 		var aspect = pw / ph;
 		var halfFov = (30 * Math.PI / 180) / 2;
 		var tanFov = Math.tan(halfFov);
 		var ext = sp.extent || { w: 1, h: 1 };
-		var cosT = Math.cos(MODEL_TILT), sinT = Math.sin(MODEL_TILT);
-		var distH = (ext.h * 0.5 * (cosT / FILL + sinT)) / tanFov;
-		var distW = (ext.w * 0.5 / FILL) / (tanFov * aspect);
-		var dist = Math.min(Math.max(distH, distW), 900);
-		// Screen y (normalised, -1 bottom..1 top) of the feet on the tilted model.
-		var footNdc = (ext.h * 0.5 * cosT) / ((dist + ext.h * 0.5 * sinT) * tanFov);
 		var targetNdc = 1 - 2 * feetFrac;
-		var camY = -(targetNdc + footNdc) * dist * tanFov;
+		var delta = Math.atan(-targetNdc * tanFov);
+		var elev = MODEL_ELEVATION;
+		var alpha = elev - delta;
+		var sinE = Math.sin(elev), cosE = Math.cos(elev);
+		var sinA = Math.sin(alpha);
+		var sinD = Math.sin(delta), cosD = Math.cos(delta);
+		// Height of the model as a fraction of the viewbox (leave room for a
+		// model that stands low in the viewbox, e.g. a far sprite with a tall box).
+		var fitH = Math.min(FILL, Math.max(0.2, feetFrac - 0.03));
+		var dist = (ext.h * cosE / (2 * fitH * tanFov) + ext.h * sinA * cosD) / (cosD * cosD);
+		var distW = (ext.w * 0.5 / FILL) / (tanFov * aspect);
+		if (distW > dist) dist = distW;
+		dist = Math.min(dist, 900);
+		var yLook = dist * sinE - dist * cosE * Math.tan(alpha);
 		sp.camera.aspect = aspect;
-		sp.camera.position.set(0, camY, dist);
-		sp.camera.lookAt(0, camY, 0);
+		sp.camera.position.set(0, dist * sinE, dist * cosE);
+		sp.camera.lookAt(0, yLook, 0);
 		sp.camera.updateProjectionMatrix();
 		gl.setSize(pw, ph, false);
 		gl.render(sp.scene, sp.camera);
@@ -800,7 +809,7 @@ function draw(now) {
 		// Soft contact shadow on the ground under the model, then the model.
 		var sh = sp.ctx;
 		sh.clearRect(0, 0, pw, ph);
-		var rx = (ext.w * 0.5 / (dist * tanFov * aspect)) * (pw / 2) * 0.82;
+		var rx = (ext.w * 0.5 / (dist * tanFov * aspect)) * (pw / 2) * 0.85;
 		var ry = Math.max(rx * 0.26, 2);
 		if (rx > 2) {
 			var below = Math.max(ph - ph * feetFrac, 3);
