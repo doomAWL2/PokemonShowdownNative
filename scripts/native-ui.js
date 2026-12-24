@@ -137,6 +137,12 @@
 			reduceMotion: !!raw.reduceMotion,
 			compactChat: !!raw.compactChat,
 			uiZoom: Math.max(70, Math.min(160, Math.round(zoom))),
+			startFullscreen: !!raw.startFullscreen,
+			hideUserlist: !!raw.hideUserlist,
+			showdexEnabled: raw.showdexEnabled !== false,
+			showdexButton: raw.showdexButton !== false,
+			showdexOpenAtStart: !!raw.showdexOpenAtStart,
+			showdexBattleCalc: raw.showdexBattleCalc !== false,
 		};
 	}
 
@@ -169,9 +175,11 @@
 		if (document.body) {
 			document.body.classList.toggle('psn-reduce-motion', !!s.reduceMotion);
 			document.body.classList.toggle('psn-compact-chat', !!s.compactChat);
+			document.body.classList.toggle('psn-hide-userlist', !!s.hideUserlist);
 			try {
 				document.body.style.zoom = s.uiZoom === 100 ? '' : String(s.uiZoom / 100);
 			} catch (e) {}
+			refreshShowdexTab();
 		}
 		if (!s.hoverStats) hideHoverCard();
 		updateDockBadge();
@@ -1222,6 +1230,7 @@
 	var ICON_CAT_AUDIO = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6h3l4-3.2v10.4L5 10H2z" fill="currentColor"/><path d="M11 5.4a3.6 3.6 0 0 1 0 5.2M12.8 3.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
 	var ICON_CAT_BATTLE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 13.5 9.5 6.5M6.5 2.5l7 7M10.5 14l3.5-3.5M2 6l4-4" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="square"/></svg>';
 	var ICON_CAT_CHAT = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12v8H7l-3 3v-3H2z" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+	var ICON_CAT_SHOWDEX = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2 14.8 8 8 14.8 1.2 8z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.6 11.4 8 8 11.4 4.6 8z" fill="currentColor"/></svg>';
 	var ICON_CAT_UPDATES = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V4M4.5 7.5 8 4l3.5 3.5M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
 	var ICON_CAT_ABOUT = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v3.8M8 4.6v.4" stroke="currentColor" stroke-width="1.6"/></svg>';
 
@@ -1275,6 +1284,7 @@
 								'<button type="button" class="psn-subnav-item" data-psn-settings-cat="audio" role="tab">' + ICON_CAT_AUDIO + '<span>Audio</span></button>' +
 								'<button type="button" class="psn-subnav-item" data-psn-settings-cat="battle" role="tab">' + ICON_CAT_BATTLE + '<span>Battle</span></button>' +
 								'<button type="button" class="psn-subnav-item" data-psn-settings-cat="chat" role="tab">' + ICON_CAT_CHAT + '<span>Chat</span></button>' +
+								'<button type="button" class="psn-subnav-item" data-psn-settings-cat="showdex" role="tab">' + ICON_CAT_SHOWDEX + '<span>Showdex</span></button>' +
 								'<button type="button" class="psn-subnav-item" data-psn-settings-cat="updates" role="tab">' + ICON_CAT_UPDATES + '<span>Updates</span><i class="psn-subnav-dot" id="psn-subnav-update-dot" hidden></i></button>' +
 								'<button type="button" class="psn-subnav-item" data-psn-settings-cat="about" role="tab">' + ICON_CAT_ABOUT + '<span>About</span></button>' +
 							'</nav>' +
@@ -1304,6 +1314,12 @@
 										'<div class="psn-setting-row">' +
 											'<div><div class="psn-setting-title">Compact chat</div><div class="psn-setting-desc">Tighter chat lines so more messages fit on screen.</div></div>' +
 											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="compactChat" aria-label="Compact chat"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
+										'</div>' +
+									'</section>' +
+									'<section class="psn-card">' +
+										'<div class="psn-setting-row">' +
+											'<div><div class="psn-setting-title">Start in fullscreen</div><div class="psn-setting-desc">Open the app window in fullscreen every time the app starts.</div></div>' +
+											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="startFullscreen" aria-label="Start in fullscreen"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
 										'</div>' +
 									'</section>' +
 								'</section>' +
@@ -1350,11 +1366,43 @@
 											'<div><div class="psn-setting-title">Compact chat</div><div class="psn-setting-desc">Tighter chat lines so more messages fit on screen.</div></div>' +
 											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="compactChat" aria-label="Compact chat"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
 										'</div>' +
+										'<div class="psn-setting-row">' +
+											'<div><div class="psn-setting-title">Hide user list</div><div class="psn-setting-desc">Hide the user list on the left of chat rooms to give chat more space.</div></div>' +
+											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="hideUserlist" aria-label="Hide user list"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
+										'</div>' +
 									'</section>' +
 									'<section class="psn-card">' +
 										'<p class="psn-muted">Timestamps, join and leave messages, highlights and other chat options live in the client\'s own options window.</p>' +
 										'<div class="psn-actions">' +
 											'<button type="button" class="psn-btn" id="psn-open-client-options">Open client options</button>' +
+										'</div>' +
+									'</section>' +
+								'</section>' +
+								'<section class="psn-settings-cat" data-psn-settings-pane="showdex" role="tabpanel">' +
+									'<div class="psn-cat-head"><h2 class="psn-h2">Showdex</h2><p class="psn-muted">Damage calculator and battle tools by Showdex, built into the app.</p></div>' +
+									'<section class="psn-card">' +
+										'<div class="psn-setting-row">' +
+											'<div><div class="psn-setting-title">Showdex</div><div class="psn-setting-desc">Load Showdex in the desktop app. The app reloads to apply this change.</div></div>' +
+											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="showdexEnabled" aria-label="Showdex"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
+										'</div>' +
+										'<div class="psn-setting-row">' +
+											'<div><div class="psn-setting-title">Showdex tab</div><div class="psn-setting-desc">Show the floating Showdex tab on the right edge of the window. Alt+S works with the tab hidden too.</div></div>' +
+											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="showdexButton" aria-label="Showdex tab"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
+										'</div>' +
+										'<div class="psn-setting-row">' +
+											'<div><div class="psn-setting-title">Open Showdex at start</div><div class="psn-setting-desc">Open the Showdex page (Hellodex) when the app starts. When off, it opens only with the tab or Alt+S. The app reloads to apply this change.</div></div>' +
+											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="showdexOpenAtStart" aria-label="Open Showdex at start"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
+										'</div>' +
+										'<div class="psn-setting-row">' +
+											'<div><div class="psn-setting-title">Calculator in battles</div><div class="psn-setting-desc">Show Showdex\'s damage calculator (Calcdex) in battles. The app reloads to apply this change.</div></div>' +
+											'<label class="psn-switch"><input type="checkbox" data-psn-native-setting="showdexBattleCalc" aria-label="Calculator in battles"><span class="psn-switch-track"><span class="psn-switch-thumb"></span></span></label>' +
+										'</div>' +
+									'</section>' +
+									'<section class="psn-card">' +
+										'<p class="psn-muted">Showdex has its own settings (sets, themes, presets and more) inside the Showdex page. Showdex is open source under AGPL-3.0.</p>' +
+										'<div class="psn-actions">' +
+											'<button type="button" class="psn-btn psn-btn-primary" id="psn-open-showdex">Open Showdex</button>' +
+											'<button type="button" class="psn-btn" data-psn-url="https://github.com/doshidak/showdex">Showdex on GitHub ↗</button>' +
 										'</div>' +
 									'</section>' +
 								'</section>' +
@@ -1384,6 +1432,13 @@
 									'<div class="psn-cat-head"><h2 class="psn-h2">About</h2><p class="psn-muted">App information and links.</p></div>' +
 									'<section class="psn-card">' +
 										'<dl class="psn-about" id="psn-about"></dl>' +
+									'</section>' +
+									'<section class="psn-card">' +
+										'<h3 class="psn-h3">Reset settings</h3>' +
+										'<p class="psn-hint">Set every app setting back to its default value and reload the app. Showdex\'s own settings are not changed.</p>' +
+										'<div class="psn-actions">' +
+											'<button type="button" class="psn-btn" id="psn-reset-settings">Reset all settings</button>' +
+										'</div>' +
 									'</section>' +
 								'</section>' +
 							'</div>' +
@@ -1478,6 +1533,16 @@
 				}
 				return;
 			}
+			if (target.closest('#psn-open-showdex')) {
+				closeOverlay();
+				openShowdex();
+				return;
+			}
+			if (target.closest('#psn-reset-settings')) {
+				if (typeof window.confirm === 'function' && !window.confirm('Reset all app settings to their default values?')) return;
+				resetNativeSettings();
+				return;
+			}
 			var urlBtn = target.closest('[data-psn-url]');
 			if (urlBtn) {
 				openUrl(urlBtn.getAttribute('data-psn-url'));
@@ -1517,7 +1582,9 @@
 						if (root && state.open && state.tab === 'settings') renderUpdates();
 					}).catch(function () {});
 				}
-				saveNativeSettings(patch);
+				saveNativeSettings(patch).then(function () {
+					handleNativeSettingChanged(settingKey);
+				});
 			}
 		});
 
@@ -1708,6 +1775,13 @@
 	}
 
 	document.addEventListener('keydown', function (ev) {
+		if (ev.altKey && !ev.ctrlKey && !ev.metaKey && (ev.key === 's' || ev.key === 'S')) {
+			if (showdexWanted()) {
+				ev.preventDefault();
+				openShowdex();
+				return;
+			}
+		}
 		if (ev.key === 'Escape') {
 			if (updatedPopup && !updatedPopup.hasAttribute('hidden')) {
 				closeUpdatedPopup();
@@ -2174,11 +2248,11 @@
 	/* Settings                                                            */
 	/* ------------------------------------------------------------------ */
 
-	var SETTINGS_CATS = ['appearance', 'audio', 'battle', 'chat', 'updates', 'about'];
+	var SETTINGS_CATS = ['appearance', 'audio', 'battle', 'chat', 'showdex', 'updates', 'about'];
 
 	function setSettingsCategory(cat) {
 		if (SETTINGS_CATS.indexOf(cat) < 0) cat = 'appearance';
-		if (isExtension() && cat === 'updates') cat = 'about';
+		if (isExtension() && (cat === 'updates' || cat === 'showdex')) cat = 'about';
 		state.settingsCategory = cat;
 		if (!root) return;
 		var items = root.querySelectorAll('[data-psn-settings-cat]');
@@ -2224,6 +2298,12 @@
 		syncSwitchInputs('[data-psn-native-setting="compactChat"]', s.compactChat);
 		syncSwitchInputs('[data-psn-native-setting="hoverStats"]', s.hoverStats);
 		syncSwitchInputs('[data-psn-native-setting="autoCheckUpdates"]', s.autoCheckUpdates);
+		syncSwitchInputs('[data-psn-native-setting="startFullscreen"]', s.startFullscreen);
+		syncSwitchInputs('[data-psn-native-setting="hideUserlist"]', s.hideUserlist);
+		syncSwitchInputs('[data-psn-native-setting="showdexEnabled"]', s.showdexEnabled);
+		syncSwitchInputs('[data-psn-native-setting="showdexButton"]', s.showdexButton);
+		syncSwitchInputs('[data-psn-native-setting="showdexOpenAtStart"]', s.showdexOpenAtStart);
+		syncSwitchInputs('[data-psn-native-setting="showdexBattleCalc"]', s.showdexBattleCalc);
 
 		var zoom = root.querySelector('#psn-zoom');
 		var zoomOut = root.querySelector('#psn-zoom-out');
@@ -2785,6 +2865,262 @@
 	}
 
 	/* ------------------------------------------------------------------ */
+	/* Showdex (embedded standalone build, desktop app only)               */
+	/* ------------------------------------------------------------------ */
+
+	var showdexLoadPromise = null;
+	var showdexTab = null;
+	var SHOWDEX_ROOM_ID = 'hellodex';
+	var SHOWDEX_RELOAD_KEY = 'psn_showdex_reload';
+
+	function showdexAvailable() {
+		var info = nativeInfo();
+		return !!info.native && !isExtension();
+	}
+
+	function showdexWanted() {
+		return showdexAvailable() && !!loadNativeSettings().showdexEnabled;
+	}
+
+	function waitForShowdown(timeoutMs) {
+		return new Promise(function (resolve) {
+			var started = Date.now();
+			(function poll() {
+				var ready = window.PS && window.PS.rooms && typeof window.PS.join === 'function' && window.Dex;
+				if (ready) return resolve(true);
+				if (Date.now() - started > (timeoutMs || 15000)) return resolve(false);
+				setTimeout(poll, 150);
+			})();
+		});
+	}
+
+	function openShowdexIndexedDb() {
+		return new Promise(function (resolve) {
+			if (typeof indexedDB === 'undefined') return resolve(null);
+			var listPromise = typeof indexedDB.databases === 'function'
+				? indexedDB.databases().catch(function () { return []; })
+				: Promise.resolve(null);
+			listPromise.then(function (list) {
+				if (Array.isArray(list)) {
+					var has = list.some(function (db) { return db && db.name === 'showdex'; });
+					if (!has) return resolve(null);
+				}
+				var req;
+				try { req = indexedDB.open('showdex'); } catch (e) { return resolve(null); }
+				req.onsuccess = function () { resolve(req.result); };
+				req.onerror = function () { resolve(null); };
+			});
+		});
+	}
+
+	/* Showdex keeps its battle calculator switch in IndexedDB (database
+	 * "showdex", store "settings", key "calcdex" -> openOnStart). This writes
+	 * that value before Showdex starts and returns the previous value (or
+	 * null when the database does not exist yet). */
+	function setShowdexBattleCalc(enabled) {
+		return openShowdexIndexedDb().then(function (db) {
+			if (!db) return null;
+			return new Promise(function (resolve) {
+				try {
+					var txn = db.transaction('settings', 'readwrite');
+					var store = txn.objectStore('settings');
+					var req = store.get('calcdex');
+					var previous = null;
+					req.onsuccess = function () {
+						var record = req.result || {};
+						previous = record.openOnStart || null;
+						record.openOnStart = enabled ? 'always' : 'never';
+						store.put(record, 'calcdex');
+					};
+					txn.oncomplete = function () { db.close(); resolve(previous); };
+					txn.onerror = function () { db.close(); resolve(null); };
+				} catch (e) {
+					try { db.close(); } catch (e2) {}
+					resolve(null);
+				}
+			});
+		}).catch(function () { return null; });
+	}
+
+	function reloadForShowdex() {
+		try {
+			var last = Number(window.sessionStorage.getItem(SHOWDEX_RELOAD_KEY)) || 0;
+			if (Date.now() - last < 8000) return;
+			window.sessionStorage.setItem(SHOWDEX_RELOAD_KEY, String(Date.now()));
+		} catch (e) {}
+		window.setTimeout(function () { window.location.reload(); }, 80);
+	}
+
+	function loadShowdex() {
+		if (!showdexWanted()) return Promise.resolve(false);
+		if (showdexLoadPromise) return showdexLoadPromise;
+		var settings = loadNativeSettings();
+		window.__PSN_SHOWDEX_AUTOOPEN__ = !!settings.showdexOpenAtStart;
+		showdexLoadPromise = waitForShowdown(15000).then(function (ready) {
+			if (!ready) return false;
+			return setShowdexBattleCalc(!!settings.showdexBattleCalc).then(function () {
+				return new Promise(function (resolve) {
+					if (window.__SHOWDEX_INIT) return resolve(true);
+					var script = document.createElement('script');
+					script.id = 'psn-showdex-script';
+					script.src = '/showdex/main.js';
+					script.async = true;
+					script.onload = function () {
+						resolve(true);
+						reconcileShowdexBattleCalc();
+					};
+					script.onerror = function () {
+						try { console.warn('[PSN] Showdex could not be loaded.'); } catch (e) {}
+						if (showdexTab) showdexTab.setAttribute('hidden', '');
+						resolve(false);
+					};
+					document.body.appendChild(script);
+				});
+			});
+		});
+		return showdexLoadPromise;
+	}
+
+	/* First run: if the Showdex database did not exist before Showdex started,
+	 * its calculator switch has the default value. Apply the app choice once
+	 * and reload a single time. */
+	function reconcileShowdexBattleCalc() {
+		var settings = loadNativeSettings();
+		if (!settings.showdexEnabled) return;
+		if (window.__PSN_SHOWDEX_CALC_RECONCILED__) return;
+		window.__PSN_SHOWDEX_CALC_RECONCILED__ = true;
+		var desired = !!settings.showdexBattleCalc;
+		var tries = 0;
+		(function attempt() {
+			openShowdexIndexedDb().then(function (db) {
+				if (!db) {
+					if (++tries < 20) setTimeout(attempt, 300);
+					return;
+				}
+				try {
+					var txn = db.transaction('settings', 'readwrite');
+					var store = txn.objectStore('settings');
+					var req = store.get('calcdex');
+					req.onsuccess = function () {
+						var record = req.result || {};
+						var want = desired ? 'always' : 'never';
+						if ((record.openOnStart || 'always') !== want) {
+							record.openOnStart = want;
+							store.put(record, 'calcdex');
+							reloadForShowdex();
+						}
+					};
+					txn.oncomplete = function () { db.close(); };
+					txn.onerror = function () { db.close(); };
+				} catch (e) {
+					try { db.close(); } catch (e2) {}
+				}
+			});
+		})();
+	}
+
+	function openShowdex() {
+		if (!showdexWanted()) return;
+		loadShowdex().then(function (ok) {
+			if (!ok || !window.PS || typeof window.PS.join !== 'function') return;
+			try {
+				if (window.PS.rooms && window.PS.rooms[SHOWDEX_ROOM_ID]) {
+					if (typeof window.PS.focusRoom === 'function') window.PS.focusRoom(SHOWDEX_ROOM_ID);
+					return;
+				}
+				window.PS.join(SHOWDEX_ROOM_ID, { noURL: true, autofocus: true, autoclosePopups: false });
+			} catch (e) {}
+		});
+	}
+
+	function ensureShowdexTab() {
+		if (showdexTab) return showdexTab;
+		if (!document.body) return null;
+		showdexTab = document.createElement('button');
+		showdexTab.id = 'psn-showdex-tab';
+		showdexTab.type = 'button';
+		showdexTab.className = 'psn-showdex-tab';
+		showdexTab.title = 'Open Showdex (Alt+S)';
+		showdexTab.setAttribute('aria-label', 'Open Showdex');
+		showdexTab.innerHTML =
+			'<span class="psn-showdex-tab-mark" aria-hidden="true"></span>' +
+			'<span class="psn-showdex-tab-text">Showdex</span>';
+		showdexTab.addEventListener('click', function (ev) {
+			ev.preventDefault();
+			openShowdex();
+		});
+		document.body.appendChild(showdexTab);
+		return showdexTab;
+	}
+
+	function refreshShowdexTab() {
+		if (!document.body) return;
+		if (!showdexAvailable()) {
+			if (showdexTab) showdexTab.setAttribute('hidden', '');
+			return;
+		}
+		var s = loadNativeSettings();
+		var tab = ensureShowdexTab();
+		if (!tab) return;
+		if (s.showdexEnabled && s.showdexButton) tab.removeAttribute('hidden');
+		else tab.setAttribute('hidden', '');
+	}
+
+	function handleNativeSettingChanged(key) {
+		if (key === 'hideUserlist') {
+			document.body.classList.toggle('psn-hide-userlist', !!loadNativeSettings().hideUserlist);
+			return;
+		}
+		if (key === 'showdexButton') {
+			refreshShowdexTab();
+			return;
+		}
+		if (key === 'showdexEnabled' || key === 'showdexOpenAtStart') {
+			reloadForShowdex();
+			return;
+		}
+		if (key === 'showdexBattleCalc') {
+			setShowdexBattleCalc(!!loadNativeSettings().showdexBattleCalc).then(function () {
+				reloadForShowdex();
+			});
+		}
+	}
+
+	function startupShowdex() {
+		if (!showdexAvailable()) return;
+		refreshShowdexTab();
+		if (loadNativeSettings().showdexEnabled) loadShowdex();
+	}
+
+	function resetNativeSettings() {
+		var current = loadNativeSettings();
+		var defaults = normalizeNativeSettings({
+			theme: current.theme,
+			autoCheckUpdates: true,
+			hoverStats: true,
+			reduceMotion: false,
+			compactChat: false,
+			uiZoom: 100,
+			startFullscreen: false,
+			hideUserlist: false,
+			showdexEnabled: true,
+			showdexButton: true,
+			showdexOpenAtStart: false,
+			showdexBattleCalc: true,
+		});
+		state.nativeSettings = defaults;
+		try { window.localStorage.setItem(LS_SETTINGS_KEY, JSON.stringify(defaults)); } catch (e) {}
+		applyNativeSettings();
+		if (hasNativeBridge()) {
+			invokeRaw('save_native_settings', { settings: defaults }).then(function () {
+				reloadForShowdex();
+			}).catch(function () { reloadForShowdex(); });
+		} else {
+			reloadForShowdex();
+		}
+	}
+
+	/* ------------------------------------------------------------------ */
 	/* Header quick dock                                                   */
 	/* ------------------------------------------------------------------ */
 
@@ -3195,6 +3531,9 @@
 
 	// Apply saved native settings (zoom, motion, compact chat) right away.
 	applyNativeSettings();
+
+	// Embedded Showdex: floating tab and optional startup load (desktop app only).
+	setTimeout(startupShowdex, 400);
 
 	// Show the change log of the version that the last update installed (native app only).
 	setTimeout(checkInstalledUpdate, 600);

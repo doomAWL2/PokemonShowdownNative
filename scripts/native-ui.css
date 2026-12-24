@@ -2146,6 +2146,72 @@ body.psn-reduce-motion .psn-update-bar-fill {
 	max-height: min(46vh, 320px);
 }
 
+/* Floating Showdex tab (right edge, desktop app only) */
+
+.psn-showdex-tab {
+	position: fixed;
+	top: 50%;
+	right: 0;
+	z-index: 200;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 13px 8px;
+	transform: translateY(-50%);
+	border: 0;
+	border-left: 3px solid rgba(255, 255, 255, 0.75);
+	background: linear-gradient(180deg, #5570ff 0%, #8b5cf6 55%, #ff4f8b 100%);
+	color: #ffffff;
+	font-family: var(--psn-font);
+	font-size: 10px;
+	font-weight: 800;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	writing-mode: vertical-rl;
+	cursor: pointer;
+	box-shadow: -3px 4px 14px rgba(0, 0, 0, 0.4);
+	transition: padding 140ms ease, filter 140ms ease;
+}
+
+.psn-showdex-tab[hidden] {
+	display: none;
+}
+
+.psn-showdex-tab:hover {
+	filter: brightness(1.12);
+	padding-left: 11px;
+}
+
+.psn-showdex-tab-mark {
+	display: inline-block;
+	width: 8px;
+	height: 8px;
+	background: #ffffff;
+	transform: rotate(45deg);
+}
+
+.psn-showdex-tab-text {
+	line-height: 1;
+	white-space: nowrap;
+}
+
+body.psn-reduce-motion .psn-showdex-tab {
+	transition: none;
+}
+
+/* Hide user list (Settings -> Chat) */
+
+body.psn-hide-userlist .userlist,
+body.psn-hide-userlist .userlist-count {
+	display: none !important;
+}
+
+body.psn-hide-userlist .chat-log.hasuserlist,
+body.psn-hide-userlist .tournament-wrapper.hasuserlist {
+	left: 0 !important;
+	border-left: 0 !important;
+}
+
 /* ------------------------------------------------------------------ */
 /* Header quick dock                                                   */
 /* ------------------------------------------------------------------ */

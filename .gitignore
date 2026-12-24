@@ -30,3 +30,4 @@ Thumbs.db
 # Copied into the client by scripts/prepare-dist.mjs
 play.pokemonshowdown.com/style/native-ui.css
 play.pokemonshowdown.com/style/native-shell.css
+play.pokemonshowdown.com/showdex/

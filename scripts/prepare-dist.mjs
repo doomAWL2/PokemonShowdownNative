@@ -107,6 +107,15 @@ fs.copyFileSync(path.join(root, 'scripts', 'native-shell.css'), path.join(client
 fs.copyFileSync(path.join(root, 'scripts', 'native-ui.js'), path.join(client, 'native', 'native-ui.js'));
 fs.copyFileSync(path.join(root, 'scripts', 'native-ui.css'), path.join(client, 'style', 'native-ui.css'));
 
+// Showdex (standalone build) ships under /showdex. It is Showdex v1.4.2
+// (AGPL-3.0): see vendor/showdex/README-native.md for the source and changes.
+const showdexSrc = path.join(root, 'vendor', 'showdex');
+const showdexDest = path.join(client, 'showdex');
+if (fs.existsSync(showdexSrc)) {
+	fs.rmSync(showdexDest, { recursive: true, force: true });
+	fs.cpSync(showdexSrc, showdexDest, { recursive: true });
+}
+
 let html = fs.readFileSync(path.join(client, 'index-new.html'), 'utf8');
 
 // 1. Theme stylesheets, after the client's own styles so they can override them.
@@ -116,6 +125,14 @@ html = html.replace(
 	'\t<link rel="stylesheet" href="/style/native-theme.css?" />\n' +
 	'\t<link rel="stylesheet" href="/style/native-shell.css?" />\n' +
 	'\t<link rel="stylesheet" href="/style/native-ui.css?" />'
+);
+
+// 1b. Fonts used by Showdex (it falls back to system fonts when offline).
+html = html.replace(
+	'</head>',
+	'\t<link rel="preconnect" href="https://fonts.googleapis.com">\n' +
+	'\t<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Work+Sans:ital,wght@0,100..900;1,100..900&display=swap">\n' +
+	'\t<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;600;700&display=swap">\n</head>'
 );
 
 // 2. Theme choice from the app, available before anything else runs.

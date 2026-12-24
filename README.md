@@ -19,13 +19,14 @@ See [CHANGELOG.md](CHANGELOG.md) for every change, and the release notes for a s
 
 The same look and tools are also available as a Chromium browser extension for **Chrome, Edge, Vivaldi, Opera GX and Brave** (no store account needed). Download `ShowdownBrowserExtentionUI.zip` from the public release [extension-latest](https://github.com/doomAWL2/PokemonShowdownNative/releases/tag/extension-latest) or from the Actions artifact, unzip it, turn on Developer mode on your browser's extensions page and click **Load unpacked**. Then open https://play.pokemonshowdown.com/beta once to use the new Showdown client with the full sidebar layout. See [extension/README.md](extension/README.md) for details and limits.
 
-## Features (v0.5.3)
+## Features (v1.0.0)
 
 - **Sidebar and battle layout (v0.5.0–v0.5.1).** Hide and show the sidebar with the button in the sidebar header (the choice is remembered). In battles, the stage can grow up to 1.55× its base size, the move and switch deck is a little more compact so it fits without a scrollbar, and the battle chat fills the full-height right column. Battle rooms in the sidebar show the format badge above the player names.
 - **Update popup and version switcher.** The app checks GitHub for a newer release at start and offers **Update now** or **Not now**. Settings → Updates keeps the available update and lists every release, so you can install an older or newer version. Since v0.5.3, **Update now** downloads the update in the background with a download bar, runs the setup silently, restarts the app, and shows the change log with a **Close** button. If Windows asks for admin rights (UAC), choose **Yes**.
 - **Online and login.** Connects directly to the Showdown game server and sends login server queries through a Rust proxy with saved cookies, so login works from the app.
 - **New layout.** Left app sidebar, Home dashboard with Quick Battle hero and action tiles, battle command deck, modern chat feed and composer, and a clean geometric background. Sharp dark and light themes. Switch theme from Settings or the client's Options. The choice is saved.
-- **Settings with categories.** Appearance (theme, UI zoom, reduce motion, compact chat), Audio (mute, music, effects, notifications), Battle (hover stats), Chat, Updates and About.
+- **Showdex built in (v1.0.0).** Showdex v1.4.2 (damage calculator, Honkdex, Notedex, Teamdex) loads inside the desktop app. Open it from the floating **Showdex** tab on the right edge of the window or with **Alt+S**; it opens on start only when you turn that on. Showdex's telemetry is off. Source and changes: `vendor/showdex/`.
+- **Settings with categories.** Appearance (theme, UI zoom, reduce motion, compact chat, start in fullscreen), Audio (mute, music, effects, notifications), Battle (hover stats), Chat (compact chat, hide user list), Showdex (Showdex on/off, Showdex tab, open at start, calculator in battles), Updates and About (reset all settings).
 - **Pokédex popup (v0.4.0).** Pokémon Database general info (species category, Pokédex entries, training and breeding data) and moves learned per generation (Level up, TM/HM, Egg, Tutor, Other), Showdown ability descriptions and move descriptions, gen-aware type matchups, format/tier info that follows the battle format selected on Home (including Ubers), Pokémon Database sprites and animated sprites for every species and form, and a Generation selector (Gen 1–9 or battle select).
 - **Type chart.** Built-in 18×18 attacking/defending type chart with a Generation selector (Gen 1–9) so older-generation rules apply.
 - **Fullscreen and shortcuts.** In-app **Fullscreen** button in the Tools dock, F11 to toggle fullscreen, Ctrl + / Ctrl − / Ctrl 0 to zoom and F5 / Ctrl R to reload. The native menu bar was removed in v0.4.0.
@@ -38,6 +39,7 @@ The same look and tools are also available as a Chromium browser extension for *
 - The Windows build is compiled in GitHub Actions; this release was built and checked on Linux only. Live login and battles were checked against the live server in a browser with the native flag, but not inside the packaged Windows app.
 - The icon is based on a 32×32 source, so it looks soft at large sizes.
 - Sprites and animated sprite data load from Pokémon Database and the live Showdown servers at runtime, so the app needs internet access. Pokédex data is cached locally after the first view; if Pokémon Database cannot be reached, moves fall back to the bundled Showdown learnsets.
+- Showdex downloads its Smogon/pkmn sets and fonts from the internet. Without internet it runs on the data bundled in `vendor/showdex/` and system fonts.
 
 ## Building
 
@@ -70,9 +72,10 @@ Pushing a tag such as `v0.2.0` runs `.github/workflows/release.yml` on Windows. 
 | `src-tauri/` | The Rust shell: window, fullscreen, saved settings, login proxy, update helper, Pokédex fetch, installer config |
 | `src-tauri/nsis/hooks.nsh` | Installer page with the desktop-shortcut and theme choices |
 | `scripts/` | `prepare-dist.mjs` (writes the entry page), `native-shell.js`/`native-shell.css` (layout shell and Home dashboard), `native-ui.js`/`native-ui.css` (Pokédex, type chart, settings, updates, hover stats, fullscreen toggle), and `native-bootstrap.js` (theme sync) |
+| `vendor/showdex/` | Showdex v1.4.2 standalone build (AGPL-3.0) copied to `/showdex` by `scripts/prepare-dist.mjs`; see `README-native.md` there |
 | `CHANGELOG.md` | Full change log for every release |
 | `.github/workflows/release.yml` | Windows build and release |
 
 ## Credits and licence
 
-The Pokémon Showdown client is by Guangcong Luo (Zarel) and contributors, AGPL-3.0. See `UPSTREAM-README.md`. Pokémon is a trademark of Nintendo, Game Freak, and Creatures Inc.
+The Pokémon Showdown client is by Guangcong Luo (Zarel) and contributors, AGPL-3.0. See `UPSTREAM-README.md`. Showdex is by doshidak and contributors, AGPL-3.0 (https://github.com/doshidak/showdex). Pokémon is a trademark of Nintendo, Game Freak, and Creatures Inc.

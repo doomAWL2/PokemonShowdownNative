@@ -1,0 +1,49 @@
+diff --git a/.env b/.env
+index 6bdf48b..99a36f0 100644
+--- a/.env
++++ b/.env
+@@ -132,7 +132,7 @@ BAKEDEX_UPDATE_INTERVAL_UNIT='days'
+ ## teledex (telemetry/logging)
+ ##
+ 
+-TELEDEX_ENABLED=true
++TELEDEX_ENABLED=false
+ TELEDEX_RETENTION_MAX=5000
+ TELEDEX_RETENTION_AGE=24
+ TELEDEX_RETENTION_AGE_UNIT='hours'
+diff --git a/src/pages/Hellodex/HellodexClassicBootstrapper.ts b/src/pages/Hellodex/HellodexClassicBootstrapper.ts
+index 5856d3d..8e08650 100644
+--- a/src/pages/Hellodex/HellodexClassicBootstrapper.ts
++++ b/src/pages/Hellodex/HellodexClassicBootstrapper.ts
+@@ -184,6 +184,13 @@ export class HellodexClassicBootstrapper extends BootdexClassicBootstrappable {
+       return void this.endTimer('(hellodex denied)');
+     }
+ 
++    // Pokémon Showdown! Native: keep the Hellodex ready to open, but only
++    // open it on start when the app allows it (Showdex runs normally if the
++    // flag is not set).
++    if ((window as unknown as { __PSN_SHOWDEX_AUTOOPEN__?: boolean }).__PSN_SHOWDEX_AUTOOPEN__ === false) {
++      return void this.endTimer('(hellodex button only)');
++    }
++
+     this.open();
+     this.endTimer('(bootstrap complete)');
+   }
+diff --git a/src/pages/Hellodex/HellodexPreactBootstrapper.ts b/src/pages/Hellodex/HellodexPreactBootstrapper.ts
+index 7d1a9e5..43fdbac 100644
+--- a/src/pages/Hellodex/HellodexPreactBootstrapper.ts
++++ b/src/pages/Hellodex/HellodexPreactBootstrapper.ts
+@@ -90,6 +90,13 @@ export class HellodexPreactBootstrapper extends BootdexPreactBootstrappable {
+     window.PS.addRoomType(HellodexPreactPanel);
+     // l.debug('PS.roomTypes', window.PS.roomTypes);
+ 
++    // Pokémon Showdown! Native: keep the Hellodex ready to open, but only
++    // open it on start when the app allows it (Showdex runs normally if the
++    // flag is not set).
++    if ((window as unknown as { __PSN_SHOWDEX_AUTOOPEN__?: boolean }).__PSN_SHOWDEX_AUTOOPEN__ === false) {
++      return void this.endTimer('(hellodex button only)');
++    }
++
+     l.debug('Attempting to open the Hellodex w/ roomId', this.roomId);
+     this.open();
+     this.endTimer('(hellodex enabled)');

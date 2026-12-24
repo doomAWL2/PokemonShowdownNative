@@ -61,6 +61,12 @@ pub struct Settings {
     pub reduce_motion: bool,
     pub compact_chat: bool,
     pub ui_zoom: u32,
+    pub start_fullscreen: bool,
+    pub hide_userlist: bool,
+    pub showdex_enabled: bool,
+    pub showdex_button: bool,
+    pub showdex_open_at_start: bool,
+    pub showdex_battle_calc: bool,
 }
 
 impl Default for Settings {
@@ -73,6 +79,12 @@ impl Default for Settings {
             reduce_motion: false,
             compact_chat: false,
             ui_zoom: 100,
+            start_fullscreen: false,
+            hide_userlist: false,
+            showdex_enabled: true,
+            showdex_button: true,
+            showdex_open_at_start: false,
+            showdex_battle_calc: true,
         }
     }
 }
@@ -654,6 +666,7 @@ fn toggle_fullscreen(app: AppHandle) -> Result<bool, String> {
 #[tauri::command]
 fn open_url(app: AppHandle, url: String) -> Result<(), String> {
     if !url.starts_with("https://github.com/doomAWL2/PokemonShowdownNative")
+        && !url.starts_with("https://github.com/doshidak/showdex")
         && !url.starts_with("https://pokemonshowdown.com")
     {
         return Err("URL is not allowed".into());
@@ -740,7 +753,7 @@ pub fn run() {
             let handle = app.handle().clone();
 
             let url = WebviewUrl::App("index.html".into());
-            WebviewWindowBuilder::new(app, MAIN_WINDOW, url)
+            let window = WebviewWindowBuilder::new(app, MAIN_WINDOW, url)
                 .title("Pokémon Showdown!")
                 .inner_size(1400.0, 900.0)
                 .min_inner_size(960.0, 600.0)
@@ -754,6 +767,10 @@ pub fn run() {
                     }
                 })
                 .build()?;
+
+            if settings.start_fullscreen {
+                let _ = window.set_fullscreen(true);
+            }
 
             Ok(())
         })

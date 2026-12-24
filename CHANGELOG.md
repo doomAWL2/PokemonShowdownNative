@@ -2,6 +2,24 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [1.0.0] - 2026-12-24
+
+### Added
+- **Showdex is built into the desktop app.** Showdex v1.4.2 (the damage calculator and battle helper by doshidak, AGPL-3.0) ships as a standalone build in `vendor/showdex/` and loads from `/showdex/main.js`, added to the app page by `scripts/prepare-dist.mjs`. Hellodex, Calcdex (battle calculator), Honkdex (out-of-battle calculator), Notedex and Teamdex work inside the app. Showdex's telemetry (Teledex) and the Devdex panel are turned off in this build; the changes are listed in `vendor/showdex/README-native.md` and `showdex-native.patch`.
+- **Showdex tab.** A small floating **Showdex** tab sits on the right edge of the window (not in the tools dock). Click it, or press **Alt+S**, to open the Showdex page (Hellodex). Showdex no longer opens on its own at start: the app sets `window.__PSN_SHOWDEX_AUTOOPEN__` from the new **Open Showdex at start** setting (off by default).
+- **Settings → Showdex.** New category with: **Showdex** (load Showdex; off hides the tab and loads nothing), **Showdex tab** (show or hide the floating tab), **Open Showdex at start**, **Calculator in battles** (Showdex's Calcdex in battles; writes Showdex's own `calcdex.openOnStart` value in its IndexedDB settings), **Open Showdex** and **Showdex on GitHub** buttons. Changes that Showdex reads at start reload the app once.
+- **Start in fullscreen** (Settings → Appearance). The app window opens in fullscreen at every start (`start_fullscreen` in `settings.json`; the Rust shell calls `set_fullscreen(true)` after the window is built).
+- **Hide user list** (Settings → Chat). Hides the user list on the left of chat rooms and gives the chat the full width.
+- **Reset all settings** (Settings → About). Sets every app setting back to its default and reloads the app. Showdex's own settings are not changed.
+- Keyboard shortcut **Alt+S** to open Showdex.
+
+### Changed
+- New native settings in `settings.json` (all optional, old files keep working): `startFullscreen`, `hideUserlist`, `showdexEnabled`, `showdexButton`, `showdexOpenAtStart`, `showdexBattleCalc`.
+- `open_url` in the Rust shell now also allows the Showdex GitHub page.
+- `scripts/prepare-dist.mjs` copies `vendor/showdex/` to `play.pokemonshowdown.com/showdex/` and adds the Work Sans and Fira Code font links used by Showdex.
+- Browser extension: the Showdex settings category and tab are hidden (the extension does not embed Showdex).
+- Version bumped to `1.0.0` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.lock` and `extension/manifest.json`.
+
 ## [0.5.3] - 2026-12-23
 
 ### Changed
