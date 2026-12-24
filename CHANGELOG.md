@@ -2,6 +2,16 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] - 2026-12-24
+
+### Added
+- **Outdoor arenas, 14 arenas in total.** With 3D sprites on, each battle now picks its arena at random from the group that fits the battle's backdrop. Six new outdoor pictures join the eight stadiums: country route, lake shore, forest clearing, snowy mountain valley, desert canyon and crystal cave. Snow backdrops pick from the snow stadium and the snow valley, water backdrops from the water stadium, the lake and so on. Groups are in `ARENA_SETS` in `scripts/native-3d.js`; pictures and source notes: `vendor/arenas/README.md`.
+
+### Changed
+- **3D sprites stand on the ground.** The models are now seen a little from above, like the arena camera looks down at the field (they lean toward the viewer). The feet of each model are put exactly on the near or far ground line of the arena picture, and a soft contact shadow is drawn under each model. Before, the models were seen straight on and could look pasted onto the picture.
+- Small opponents still reach the floor: a short sprite box is extended down to the ground line, and the model is placed with its feet there instead of in the middle of its sprite box.
+- The model fit now includes the tilt (fill 94% of the sprite box, was 84%), so tilted models stay inside their view and keep their size.
+
 ## [1.6.0] - 2026-12-24
 
 ### Added

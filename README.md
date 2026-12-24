@@ -4,17 +4,17 @@ A native Windows desktop app for Pokémon Showdown!, built with [Tauri](https://
 
 The app is a Rust shell (small, fast, no bundled browser) around the Showdown web client, which is licensed **AGPL-3.0**. This project is therefore also AGPL-3.0. Any modified version you distribute must be published under the same license.
 
-![Charizard and Pikachu on a Sword and Shield stadium arena, with 3D battle sprites and the new battle cards](docs/v1.6-battle.webp)
+![Charizard and Pikachu in a forest clearing arena, with 3D battle sprites standing on the ground](docs/v1.7-battle.webp)
 
-## New in v1.6.0: game arenas and battle cards
+## New in v1.7.0: more arenas and planted 3D Pokémon
 
-- **Sword & Shield stadium arenas.** With 3D sprites on, battles happen in a stadium from *Pokémon Sword and Shield* (Wyndon, Turffield, Hulbury, Motostoke, Ballonlea, Circhester, Hammerlocke or the standard stadium), chosen by the battle's backdrop. The picture is shifted so your Pokémon stands on the near side of the pitch and the opponent on the far side; small opponents are lowered onto the pitch instead of hovering.
-- **Reworked side cards.** The player and opponent cards show a "YOUR TEAM" / "OPPONENT" label, the name, a framed trainer portrait with a team colour strip, and the six team slots in a 2 × 3 grid. Doubles and FFA cards use a compact layout.
-- **No more cut-off Pokémon.** Tall models stay above the message bar, and each model is sized across the whole idle loop so moving wings and tails stay in view.
-- **Opponent faces your side.** Enemy 3D models turn a little toward your Pokémon (about 12 degrees) instead of facing the camera straight on; the player's back sprite keeps its 150 degree turn.
+- **14 arenas, picked at random.** Each battle picks its arena at random from the group that fits its backdrop. Six new outdoor places join the eight *Sword and Shield* stadiums: country route, lake shore, forest clearing, snowy mountain valley, desert canyon and crystal cave. Snow backdrops use the snow stadium or the snow valley, water backdrops the water stadium, the lake and more.
+- **3D Pokémon stand on the ground.** Models are now seen a little from above, like the arena camera looks down at the field. Each model's feet are put exactly on the near or far ground line of the arena picture, and a soft shadow sits under each model, so they look planted instead of pasted on.
+- **Small opponents reach the floor** instead of hovering, and tall models stay above the message bar.
+- **From v1.6.0:** reworked side cards (YOUR TEAM / OPPONENT label, framed portrait, 2 × 3 team grid), opponent models that turn about 12° toward your Pokémon, and models sized across the whole idle loop.
 - **Still 3D by default.** 992 normal and 984 shiny models with idle, attack, special and hit animations. Turn it off in **Settings → Battle → 3D battle sprites**.
 
-Arena pictures are edited *Sword and Shield* screenshots: [vendor/arenas/README.md](vendor/arenas/README.md). Models: [vendor/pokemon3d/README.md](vendor/pokemon3d/README.md).
+Arena pictures: [vendor/arenas/README.md](vendor/arenas/README.md). Models: [vendor/pokemon3d/README.md](vendor/pokemon3d/README.md).
 
 ## Download
 
@@ -31,9 +31,9 @@ See [CHANGELOG.md](CHANGELOG.md) for every change, and the release notes for a s
 
 The same look and tools are also available as a Chromium browser extension for **Chrome, Edge, Vivaldi, Opera GX and Brave** (no store account needed). Download `ShowdownBrowserExtentionUI.zip` from the public release [extension-latest](https://github.com/doomAWL2/PokemonShowdownNative/releases/tag/extension-latest) or from the Actions artifact, unzip it, turn on Developer mode on your browser's extensions page and click **Load unpacked**. Then open https://play.pokemonshowdown.com/beta once to use the new Showdown client with the full sidebar layout. See [extension/README.md](extension/README.md) for details and limits.
 
-## Features (v1.6.0)
+## Features (v1.7.0)
 
-- **Game arenas and battle cards (v1.6.0).** With 3D sprites on, battles take place in a *Pokémon Sword and Shield* stadium arena (eight arenas, chosen by the battle's backdrop). The models stand on the pitch: the player's Pokémon on the near side and the opponent on the far side. The player and opponent cards show a "YOUR TEAM" / "OPPONENT" label, a framed trainer portrait and the team in a 2 × 3 slot grid; doubles and FFA cards are compact.
+- **Game arenas and battle cards (v1.6.0–v1.7.0).** With 3D sprites on, battles take place in one of 14 arenas: eight *Pokémon Sword and Shield* stadiums and six outdoor places (route, lake, forest, snow valley, canyon, cave). The battle's backdrop picks a group and the arena is random inside it. The 3D models stand on the ground line of the picture, seen a little from above and with a soft shadow under them. The player and opponent cards show a "YOUR TEAM" / "OPPONENT" label, a framed trainer portrait and the team in a 2 × 3 slot grid; doubles and FFA cards are compact.
 - **3D battle sprites (v1.5.0).** Battles show animated 3D models (Scarlet/Violet and Legends: Z-A, including the new Mega Evolutions) instead of the animated GIFs, with a front or back view that follows the battle scene. Normal and shiny sprites both use models (984 species and forms have a shiny model; the few without one keep the shiny GIF). Each model plays its idle loop, its melee or ranged attack when it uses a move, and its hit reaction when it takes damage; models are sized to fill the sprite box from their battle idle pose, and damage text draws above them. The pack covers 997 Showdown species and forms; Pokémon without a model (Gigantamax forms, some older species) keep their normal GIF sprite, and a model that fails to load falls back to the GIF too. Turn it off in **Settings → Battle → 3D battle sprites**. Source and conversion notes: `vendor/pokemon3d/README.md`.
 - **Sidebar and battle layout (v0.5.0–v0.5.1).** Hide and show the sidebar with the button in the sidebar header (the choice is remembered). In battles, the stage can grow up to 1.55× its base size, the move and switch deck is a little more compact so it fits without a scrollbar, and the battle chat fills the full-height right column. Battle rooms in the sidebar show the format badge above the player names.
 - **Update popup and version switcher.** The app checks GitHub for a newer release at start and offers **Update now** or **Not now**. Settings → Updates keeps the available update and lists every release, so you can install an older or newer version. Since v0.5.3, **Update now** downloads the update in the background with a download bar, runs the setup silently, restarts the app, and shows the change log with a **Close** button. If Windows asks for admin rights (UAC), choose **Yes**.

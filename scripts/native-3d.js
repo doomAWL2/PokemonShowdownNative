@@ -12,10 +12,13 @@
 // battle scene's move/damage methods to play the attack and hit clips once and
 // fade back to the idle loop.
 //
-// The battle backdrop is replaced with a stadium arena screenshot from Pokémon
-// Sword and Shield (/native/arenas) drawn behind the models, shifted so the
-// models stand on the pitch. The arena follows the battle's normal backdrop
-// image (snow stadium for a snow backdrop, water stadium for a water one...).
+// The battle backdrop is replaced with an arena picture (/native/arenas):
+// stadiums from Pokémon Sword and Shield and outdoor fields in the same
+// style. The battle's normal backdrop image picks a group of arenas (snow,
+// water, forest, cave, ...) and one of them is picked at random. The picture
+// is shifted so the models stand on the ground: the feet of each model are
+// put on the near or far ground line, and the model is seen a little from
+// above, like the arena camera looks down at the field.
 //
 // Models are conversions of the Scarlet/Violet and Legends: Z-A models from
 // nostalgia64.com (free for educational use; Pokémon is a Nintendo/Game Freak
@@ -30,7 +33,8 @@ var SHINY_MANIFEST_URL = '/native/pokemon3d/manifest-shiny.json';
 var MODEL_BASE = '/native/pokemon3d/';
 var SPRITE_RE = /\/sprites\/([a-z0-9-]+)\/([^/?#]+)\.(?:gif|png)(?:[?#]|$)/i;
 var MAX_RENDER = 512;
-var FILL = 0.84; // fraction of the visible sprite box the model's silhouette fills
+var FILL = 0.94; // fraction of the visible sprite box the model's silhouette fills
+var MODEL_TILT = 0.22; // radians: models lean toward the viewer, seen from above
 // Enemy (front) sprites turn a little toward the player's Pokémon on the left
 // instead of facing the camera straight on. Player (back) sprites face away,
 // but only turn most of the way round (150 degrees, not 180) so some of the
@@ -278,7 +282,11 @@ function buildModel(gltf, back) {
 	var holder = new THREE.Group();
 	holder.rotation.y = angle;
 	holder.add(root);
-	scene.add(holder);
+	// Lean the model toward the viewer so it is seen a little from above.
+	var tilt = new THREE.Group();
+	tilt.rotation.x = MODEL_TILT;
+	tilt.add(holder);
+	scene.add(tilt);
 	scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7280, 2.4));
 	var dir = new THREE.DirectionalLight(0xffffff, 1.7);
 	dir.position.set(1.2, 2.2, 3);
@@ -556,18 +564,29 @@ function arenaImage(name) {
 	return rec;
 }
 
-// Arena for each type of Showdown backdrop: snowy fields use the snow
-// stadium, water backdrops the water stadium, and so on.
-function pickBgTheme(backdrop) {
+// Arena choices for each type of Showdown backdrop. A battle picks one of
+// the arenas in its list at random, so the same kind of backdrop does not
+// always give the same picture.
+var ARENA_SETS = {
+	snow: ['circhester', 'snowfield'],
+	desert: ['motostoke', 'canyon'],
+	water: ['hulbury', 'lake'],
+	forest: ['turffield', 'woods', 'route'],
+	cave: ['hammerlocke', 'cave'],
+	dark: ['ballonlea', 'route'],
+	city: ['standard', 'turffield'],
+	meadow: ['wyndon', 'route', 'lake'],
+};
+function arenaCandidates(backdrop) {
 	var s = String(backdrop || '').toLowerCase();
-	if (/snow|ice/.test(s)) return 'circhester';
-	if (/desert|sand/.test(s)) return 'motostoke';
-	if (/beach|shore|sea|ocean|water|river|aquacorde/.test(s)) return 'hulbury';
-	if (/forest/.test(s)) return 'turffield';
-	if (/cave|volcano|thunder|damp|earthy/.test(s)) return 'hammerlocke';
-	if (/dark|night/.test(s)) return 'ballonlea';
-	if (/city|library|arena|skypillar|drake|wallace|indoors/.test(s)) return 'standard';
-	return 'wyndon';
+	if (/snow|ice/.test(s)) return ARENA_SETS.snow;
+	if (/desert|sand/.test(s)) return ARENA_SETS.desert;
+	if (/beach|shore|sea|ocean|water|river|aquacorde/.test(s)) return ARENA_SETS.water;
+	if (/forest/.test(s)) return ARENA_SETS.forest;
+	if (/cave|volcano|thunder|damp|earthy/.test(s)) return ARENA_SETS.cave;
+	if (/dark|night/.test(s)) return ARENA_SETS.dark;
+	if (/city|library|arena|skypillar|drake|wallace|indoors/.test(s)) return ARENA_SETS.city;
+	return ARENA_SETS.meadow;
 }
 
 function backdropEl(stage) {
@@ -590,7 +609,7 @@ function attachBackground(stage) {
 	if (bd && bd.parentNode === stage) stage.insertBefore(c, bd.nextSibling);
 	else stage.insertBefore(c, stage.firstChild);
 	stage.classList.add('psn-3d-bg-on');
-	bgStages.set(stage, { canvas: c, ctx: c.getContext('2d'), name: '', w: 0, h: 0, ready: false });
+	bgStages.set(stage, { canvas: c, ctx: c.getContext('2d'), key: null, name: '', w: 0, h: 0, ready: false });
 }
 
 function removeBackground(stage, rec) {
@@ -642,18 +661,24 @@ function renderBackgrounds() {
 	var dpr = Math.min(window.devicePixelRatio || 1, 2);
 	bgStages.forEach(function (rec, stage) {
 		var bd = backdropEl(stage);
-		var name = pickBgTheme(bd ? bd.style.backgroundImage : '');
+		var key = bd ? bd.style.backgroundImage : '';
+		// New battle or new backdrop: pick an arena for it at random.
+		if (rec.key !== key) {
+			rec.key = key;
+			var list = arenaCandidates(key);
+			rec.name = list[Math.floor(Math.random() * list.length)];
+			rec.w = 0;
+		}
 		var rect = stage.getBoundingClientRect();
 		var w = Math.round((rect.width || 640) * dpr);
 		w = Math.max(BG_MIN_W, Math.min(BG_MAX_W, w));
 		var h = Math.round(w / BG_ASPECT);
-		var arena = arenaImage(name);
-		if (rec.name === name && rec.w === w && rec.h === h && rec.ready === arena.ok) return;
+		var arena = arenaImage(rec.name);
+		if (rec.w === w && rec.h === h && rec.ready === arena.ok) return;
 		if (rec.canvas.width !== w || rec.canvas.height !== h) {
 			rec.canvas.width = w;
 			rec.canvas.height = h;
 		}
-		rec.name = name;
 		rec.w = w;
 		rec.h = h;
 		rec.ready = arena.ok;
@@ -692,6 +717,8 @@ function draw(now) {
 		// cut off, and the model is centered in the space it has.
 		var view = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
 		var stage = img.closest ? img.closest('.innerbattle') : null;
+		// Screen y of the arena floor line the feet of the model stand on.
+		var feetY = null;
 		if (stage && stage.offsetWidth && stage.offsetHeight) {
 			var sr = stage.getBoundingClientRect();
 			var scl = sr.width / stage.offsetWidth;
@@ -702,22 +729,24 @@ function draw(now) {
 			view.top = Math.max(view.top, sr.top + STAGE_MARGIN * scly);
 			view.right = Math.min(view.right, sr.right - STAGE_MARGIN * scl);
 			view.bottom = Math.min(view.bottom, sr.bottom - STAGE_BOTTOM_RESERVE * scly);
-			// Stand on the arena floor: the feet of the model follow the pitch
+			// Stand on the arena floor: the feet of the model follow the floor
 			// line of the arena picture (near side for the player, far side for
-			// the opponent). A short sprite box (small Pokémon) is extended down
-			// to that line so the model does not hover; a tall one stays as is.
-			var anchor = sr.top + (sp.back ? ARENA_NEAR_Y : ARENA_FAR_Y) * sr.height;
-			var footMargin = (1 - FILL) / 2;
-			var needBottom = (anchor - footMargin * view.top) / (1 - footMargin);
-			if (needBottom > view.bottom) {
-				view.bottom = Math.min(needBottom, sr.bottom - STAGE_BOTTOM_RESERVE * scly);
-			}
+			// the opponent). The viewbox is extended down to that line, so a
+			// short sprite box (small Pokémon) still reaches the floor.
+			feetY = sr.top + (sp.back ? ARENA_NEAR_Y : ARENA_FAR_Y) * sr.height;
+			var needBottom = Math.min(feetY + 5 * scly, sr.bottom - STAGE_BOTTOM_RESERVE * scly);
+			if (needBottom > view.bottom) view.bottom = needBottom;
 		}
 		var vw = view.right - view.left, vh = view.bottom - view.top;
 		if (vw < 6 || vh < 6) {
 			if (sp.canvas.style.display !== 'none') sp.canvas.style.display = 'none';
 			return;
 		}
+		// Where the feet line is in the canvas (0 top..1 bottom).
+		var feetFrac;
+		if (feetY === null || feetY > view.bottom) feetFrac = (1 + FILL) / 2;
+		else if (feetY < view.top) feetFrac = 0;
+		else feetFrac = (feetY - view.top) / vh;
 		// Canvas resolution: match the displayed viewbox, capped.
 		var ratio = Math.min(1, MAX_RENDER / Math.max(vw * dpr, vh * dpr));
 		var pw = Math.max(8, Math.round(vw * dpr * ratio));
@@ -740,17 +769,25 @@ function draw(now) {
 		sp.canvas.style.display = 'block';
 		if (sp.mixer) sp.mixer.update(dt);
 		// Fit the model's (idle-pose) silhouette to the sprite box. The model
-		// is centered on that silhouette, so the camera only needs the right
-		// distance to make the silhouette fill FILL of the box.
+		// is tilted toward the viewer (MODEL_TILT), so it looks a little
+		// smaller than a level view; the distance includes the tilt. The
+		// camera is then raised so the feet land on the floor line, which is
+		// how the arena camera sees a Pokémon standing on the field.
 		var aspect = pw / ph;
 		var halfFov = (30 * Math.PI / 180) / 2;
 		var tanFov = Math.tan(halfFov);
 		var ext = sp.extent || { w: 1, h: 1 };
-		var distH = (ext.h * 0.5 / FILL) / tanFov;
+		var cosT = Math.cos(MODEL_TILT), sinT = Math.sin(MODEL_TILT);
+		var distH = (ext.h * 0.5 * (cosT / FILL + sinT)) / tanFov;
 		var distW = (ext.w * 0.5 / FILL) / (tanFov * aspect);
+		var dist = Math.min(Math.max(distH, distW), 900);
+		// Screen y (normalised, -1 bottom..1 top) of the feet on the tilted model.
+		var footNdc = (ext.h * 0.5 * cosT) / ((dist + ext.h * 0.5 * sinT) * tanFov);
+		var targetNdc = 1 - 2 * feetFrac;
+		var camY = -(targetNdc + footNdc) * dist * tanFov;
 		sp.camera.aspect = aspect;
-		sp.camera.position.set(0, 0, Math.min(Math.max(distH, distW), 900));
-		sp.camera.lookAt(0, 0, 0);
+		sp.camera.position.set(0, camY, dist);
+		sp.camera.lookAt(0, camY, 0);
 		sp.camera.updateProjectionMatrix();
 		gl.setSize(pw, ph, false);
 		gl.render(sp.scene, sp.camera);
@@ -760,8 +797,28 @@ function draw(now) {
 		fb.ctx.clearRect(0, 0, pw, ph);
 		fb.ctx.drawImage(gl.domElement, 0, 0);
 		sp.canvas.width = pw; sp.canvas.height = ph;
-		sp.ctx.clearRect(0, 0, pw, ph);
-		sp.ctx.drawImage(fb.canvas, 0, 0);
+		// Soft contact shadow on the ground under the model, then the model.
+		var sh = sp.ctx;
+		sh.clearRect(0, 0, pw, ph);
+		var rx = (ext.w * 0.5 / (dist * tanFov * aspect)) * (pw / 2) * 0.82;
+		var ry = Math.max(rx * 0.26, 2);
+		if (rx > 2) {
+			var below = Math.max(ph - ph * feetFrac, 3);
+			if (ry > below) ry = below;
+			sh.save();
+			sh.translate(pw / 2, ph * feetFrac);
+			sh.scale(rx, ry);
+			var sg = sh.createRadialGradient(0, 0, 0.1, 0, 0, 1);
+			sg.addColorStop(0, 'rgba(0,0,0,0.55)');
+			sg.addColorStop(0.55, 'rgba(0,0,0,0.3)');
+			sg.addColorStop(1, 'rgba(0,0,0,0)');
+			sh.fillStyle = sg;
+			sh.beginPath();
+			sh.arc(0, 0, 1, 0, Math.PI * 2);
+			sh.fill();
+			sh.restore();
+		}
+		sh.drawImage(fb.canvas, 0, 0);
 	});
 }
 
