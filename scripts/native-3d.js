@@ -138,6 +138,46 @@ function measure(root) {
 	return box;
 }
 
+function silhouette(root, center, angle, scale) {
+	// Half-width and half-height of the model as seen from the camera after
+	// turning it by `angle` around Y (in normalized model units).
+	var cos = Math.cos(angle), sin = Math.sin(angle);
+	var hw = 0, hh = 0;
+	var v = new THREE.Vector3();
+	function add(v3) {
+		var x = v3.x - center.x, y = v3.y - center.y, z = v3.z - center.z;
+		var px = Math.abs(cos * x + sin * z) / scale;
+		var py = Math.abs(y) / scale;
+		if (px > hw) hw = px;
+		if (py > hh) hh = py;
+	}
+	root.traverse(function (o) {
+		if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+		if (o.isSkinnedMesh && o.skeleton && typeof o.applyBoneTransform === 'function') {
+			try {
+				var pos = o.geometry.attributes.position;
+				var count = Math.min(pos.count, 40000);
+				for (var i = 0; i < count; i++) {
+					v.fromBufferAttribute(pos, i);
+					o.applyBoneTransform(i, v);
+					v.applyMatrix4(o.matrixWorld);
+					add(v);
+				}
+				return;
+			} catch (e) {}
+		}
+		var g = o.geometry;
+		var posAttr = g.attributes.position;
+		var c = Math.min(posAttr.count, 40000);
+		for (var j = 0; j < c; j++) {
+			v.fromBufferAttribute(posAttr, j);
+			v.applyMatrix4(o.matrixWorld);
+			add(v);
+		}
+	});
+	return { hw: hw, hh: hh };
+}
+
 function buildModel(gltf, back) {
 	var root = gltf.scene || (gltf.scenes && gltf.scenes[0]);
 	if (!root) throw new Error('empty model');
@@ -178,13 +218,14 @@ function buildModel(gltf, back) {
 		action.play();
 		action.time = Math.random() * Math.min(clip.duration || 1, 6);
 	}
-	return { scene: scene, camera: camera, mixer: mixer };
+	var ext = silhouette(root, center, holder.rotation.y, maxDim);
+	return { scene: scene, camera: camera, mixer: mixer, extent: { w: ext.hw * 2, h: ext.hh * 2 } };
 }
 
 function attach(img, info) {
 	var file = manifest && manifest[info.id];
 	if (!file) return;
-	var entry = { img: img, id: info.id, back: info.back, canvas: null, ctx: null, scene: null, camera: null, mixer: null, ready: false, dead: false };
+	var entry = { img: img, id: info.id, back: info.back, canvas: null, ctx: null, scene: null, camera: null, mixer: null, extent: null, ready: false, dead: false };
 	sprites.add(entry);
 	img.__psn3d = entry;
 	img.classList.add('psn-3d-sprite');
@@ -199,6 +240,7 @@ function attach(img, info) {
 		entry.scene = model.scene;
 		entry.camera = model.camera;
 		entry.mixer = model.mixer;
+		entry.extent = model.extent;
 		if (!entry.canvas) {
 			entry.canvas = document.createElement('canvas');
 			entry.canvas.className = 'psn-3d-canvas';
@@ -217,7 +259,7 @@ function disposeEntry(entry) {
 	entry.dead = true;
 	if (entry.mixer) { try { entry.mixer.stopAllAction(); } catch (e) {} entry.mixer = null; }
 	if (entry.canvas && entry.canvas.parentNode) entry.canvas.parentNode.removeChild(entry.canvas);
-	entry.canvas = null; entry.ctx = null; entry.scene = null; entry.camera = null; entry.ready = false;
+	entry.canvas = null; entry.ctx = null; entry.scene = null; entry.camera = null; entry.extent = null; entry.ready = false;
 	if (entry.img) {
 		entry.img.classList.remove('psn-3d-sprite');
 		if (entry.img.__psn3d === entry) entry.img.__psn3d = null;
@@ -309,21 +351,32 @@ function draw(now) {
 		var ratio = Math.min(1, MAX_RENDER / Math.max(r.width * dpr, r.height * dpr));
 		var pw = Math.max(8, Math.round(r.width * dpr * ratio));
 		var ph = Math.max(8, Math.round(r.height * dpr * ratio));
+		// The canvas is absolutely positioned inside the same container as the
+		// sprite image. The battle stage is often CSS-scaled to fit the window,
+		// so convert the image's screen box back into the container's layout
+		// pixels (divide by the scale between layout and screen size).
 		var op = img.offsetParent || document.body;
 		var opr = op.getBoundingClientRect();
-		sp.canvas.style.left = (r.left - opr.left - (op.clientLeft || 0) + op.scrollLeft) + 'px';
-		sp.canvas.style.top = (r.top - opr.top - (op.clientTop || 0) + op.scrollTop) + 'px';
-		sp.canvas.style.width = r.width + 'px';
-		sp.canvas.style.height = r.height + 'px';
+		var sx = op.offsetWidth ? opr.width / op.offsetWidth : 1;
+		var sy = op.offsetHeight ? opr.height / op.offsetHeight : 1;
+		if (!sx || !isFinite(sx)) sx = 1;
+		if (!sy || !isFinite(sy)) sy = 1;
+		sp.canvas.style.left = ((r.left - opr.left) / sx - (op.clientLeft || 0) + op.scrollLeft) + 'px';
+		sp.canvas.style.top = ((r.top - opr.top) / sy - (op.clientTop || 0) + op.scrollTop) + 'px';
+		sp.canvas.style.width = (r.width / sx) + 'px';
+		sp.canvas.style.height = (r.height / sy) + 'px';
 		sp.canvas.style.opacity = String(opacity);
 		sp.canvas.style.display = 'block';
 		if (sp.mixer) sp.mixer.update(dt);
-		// Fit the model to the box whichever side is narrower.
+		// Fit the model's silhouette to the sprite box with a small margin.
 		var aspect = pw / ph;
 		var halfFov = (30 * Math.PI / 180) / 2;
-		var fit = Math.min(1, aspect);
+		var tanFov = Math.tan(halfFov);
+		var ext = sp.extent || { w: 1, h: 1 };
+		var distH = (ext.h * 0.625) / tanFov;
+		var distW = (ext.w * 0.625) / (tanFov * aspect);
 		sp.camera.aspect = aspect;
-		sp.camera.position.set(0, 0, 0.72 / (Math.tan(halfFov) * fit));
+		sp.camera.position.set(0, 0, Math.max(distH, distW, 1.2));
 		sp.camera.lookAt(0, 0, 0);
 		sp.camera.updateProjectionMatrix();
 		gl.setSize(pw, ph, false);

@@ -11,6 +11,7 @@ All notable changes to Pokémon Showdown! Native. The format follows [Keep a Cha
 - `scripts/native-3d.js`: the 3D sprite viewer (desktop app only).
 
 ### Fixed
+- 3D battle sprites stay aligned with their GIF sprite when the battle stage is scaled to fit the window (smaller windows), and are sized to fill the sprite box (for example Lucario-Mega no longer looks tiny).
 - Pokédex sprites for forms with hyphens (for example Rapidash-Galar and Gmax forms) now use Showdown's sprite id rule, so the right sprite loads; a form with no sprite of its own shows the base species sprite instead of a blank box.
 
 ## [1.0.0] - 2026-12-24
