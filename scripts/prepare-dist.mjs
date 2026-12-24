@@ -106,6 +106,21 @@ fs.copyFileSync(path.join(root, 'scripts', 'native-shell.js'), path.join(client,
 fs.copyFileSync(path.join(root, 'scripts', 'native-shell.css'), path.join(client, 'style', 'native-shell.css'));
 fs.copyFileSync(path.join(root, 'scripts', 'native-ui.js'), path.join(client, 'native', 'native-ui.js'));
 fs.copyFileSync(path.join(root, 'scripts', 'native-ui.css'), path.join(client, 'style', 'native-ui.css'));
+fs.copyFileSync(path.join(root, 'scripts', 'native-3d.js'), path.join(client, 'native', 'native-3d.js'));
+
+// three.js (MIT) and the 3D battle model pack ship under /native/three and
+// /native/pokemon3d. See vendor/pokemon3d/README.md for the model source.
+const threeSrc = path.join(root, 'vendor', 'three');
+if (fs.existsSync(threeSrc)) {
+	fs.rmSync(path.join(client, 'native', 'three'), { recursive: true, force: true });
+	fs.cpSync(threeSrc, path.join(client, 'native', 'three'), { recursive: true });
+}
+const packSrc = path.join(root, 'vendor', 'pokemon3d');
+if (fs.existsSync(packSrc)) {
+	fs.rmSync(path.join(client, 'native', 'pokemon3d'), { recursive: true, force: true });
+	fs.cpSync(packSrc, path.join(client, 'native', 'pokemon3d'), { recursive: true });
+	console.log('Copied 3D battle sprite pack (' + fs.readdirSync(packSrc).length + ' files)');
+}
 
 // Showdex (standalone build) ships under /showdex. It is Showdex v1.4.2
 // (AGPL-3.0): see vendor/showdex/README-native.md for the source and changes.
@@ -125,6 +140,12 @@ html = html.replace(
 	'\t<link rel="stylesheet" href="/style/native-theme.css?" />\n' +
 	'\t<link rel="stylesheet" href="/style/native-shell.css?" />\n' +
 	'\t<link rel="stylesheet" href="/style/native-ui.css?" />'
+);
+
+// 1a. Import map for the bundled three.js module (3D battle sprites).
+html = html.replace(
+	'</head>',
+	'\t<script type="importmap">{"imports":{"three":"/native/three/three.module.min.js"}}</script>\n</head>'
 );
 
 // 1b. Fonts used by Showdex (it falls back to system fonts when offline).

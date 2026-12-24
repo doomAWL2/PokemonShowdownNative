@@ -2,6 +2,17 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **3D battle sprites.** Battles show animated 3D models (Scarlet/Violet and Legends: Z-A, including the new Mega Evolutions) instead of the animated GIFs. The original sprite image stays in the battle scene, so positioning, switching and faint animations keep working; a canvas on top shows the model, turned around for the back view and playing the idle animation. 997 Showdown species and forms have a model (`manifest.json`); forms without their own model use the base species model, and anything not in the pack (Gigantamax forms, some older species, shinies) keeps the GIF. If a model fails to load, the GIF comes back.
+- **Settings → Battle → 3D battle sprites** (on by default) turns the 3D sprites off and back on without a reload. New setting `threeDSprites` in `settings.json`; old settings files default it to on. Hidden in the browser extension.
+- `vendor/pokemon3d/` ships the converted model pack: 992 models from nostalgia64.com (Scarlet/Violet and Legends: Z-A), each reduced to one idle animation with 512 px WebP textures and Draco mesh compression (150–400 KB per model, about 250 MB in total). `vendor/three/` ships three.js r170 (MIT) with `GLTFLoader`, `DRACOLoader` and the Draco decoder. `scripts/prepare-dist.mjs` copies both to `/native/pokemon3d` and `/native/three` and adds the `three` import map.
+- `scripts/native-3d.js`: the 3D sprite viewer (desktop app only).
+
+### Fixed
+- Pokédex sprites for forms with hyphens (for example Rapidash-Galar and Gmax forms) now use Showdown's sprite id rule, so the right sprite loads; a form with no sprite of its own shows the base species sprite instead of a blank box.
+
 ## [1.0.0] - 2026-12-24
 
 ### Added

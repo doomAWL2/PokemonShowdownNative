@@ -3043,3 +3043,15 @@ body.psn-compact-chat .battle-log .inner {
 		min-width: 38px;
 	}
 }
+
+/* 3D battle sprites: the GIF image stays in the battle scene (layout, motion,
+ * visibility); a canvas drawn by native-3d.js covers it with the 3D model. */
+img.psn-3d-sprite {
+	filter: opacity(0) !important;
+}
+canvas.psn-3d-canvas {
+	position: absolute;
+	display: none;
+	pointer-events: none;
+	z-index: 2;
+}
