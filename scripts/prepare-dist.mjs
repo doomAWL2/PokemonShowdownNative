@@ -106,35 +106,23 @@ fs.copyFileSync(path.join(root, 'scripts', 'native-bootstrap.js'), path.join(cli
 fs.copyFileSync(path.join(root, 'scripts', 'native-shell.js'), path.join(client, 'native', 'native-shell.js'));
 fs.copyFileSync(path.join(root, 'scripts', 'native-shell.css'), path.join(client, 'style', 'native-shell.css'));
 fs.copyFileSync(path.join(root, 'scripts', 'native-ui.js'), path.join(client, 'native', 'native-ui.js'));
-fs.copyFileSync(path.join(root, 'scripts', 'native-arenas.js'), path.join(client, 'native', 'native-arenas.js'));
 fs.copyFileSync(path.join(root, 'scripts', 'native-ui.css'), path.join(client, 'style', 'native-ui.css'));
 
-// Old 3D battle files are not used any more: remove them from the client.
-for (const stale of ['native-3d.js', 'native-battle.js']) {
+// Files from the removed 3D / arena / fullscreen work are not used any more:
+// remove them from the client folder if an older build left them there.
+for (const stale of ['native-3d.js', 'native-battle.js', 'native-arenas.js']) {
 	const p = path.join(client, 'native', stale);
 	if (fs.existsSync(p)) fs.rmSync(p, { force: true });
 }
-for (const staleDir of ['pokemon3d', 'three']) {
+for (const staleDir of ['pokemon3d', 'three', 'arenas']) {
 	const p = path.join(client, 'native', staleDir);
 	if (fs.existsSync(p)) fs.rmSync(p, { recursive: true, force: true });
-}
-
-// Battle arena backgrounds (Sword/Shield stadium screenshots) ship under
-// /native/arenas. See vendor/arenas/README.md for the source.
-const arenasSrc = path.join(root, 'vendor', 'arenas');
-const arenasDest = path.join(client, 'native', 'arenas');
-if (fs.existsSync(arenasSrc)) {
-	fs.rmSync(arenasDest, { recursive: true, force: true });
-	fs.mkdirSync(arenasDest, { recursive: true });
-	const pics = fs.readdirSync(arenasSrc).filter((f) => /\.jpg$/i.test(f));
-	for (const pic of pics) fs.copyFileSync(path.join(arenasSrc, pic), path.join(arenasDest, pic));
-	console.log('Copied battle arena pictures (' + pics.length + ' files)');
 }
 
 // Cache token for the native scripts and styles: changes with every edit, so a
 // preview browser or CDN never serves an old copy.
 const assetToken = '1.5.0-' + createHash('sha1')
-	.update(['native-shell.js', 'native-ui.js', 'native-arenas.js', 'native-shell.css', 'native-ui.css']
+	.update(['native-shell.js', 'native-ui.js', 'native-shell.css', 'native-ui.css']
 		.map((name) => fs.readFileSync(path.join(root, 'scripts', name))).join('')).digest('hex').slice(0, 8);
 
 // Showdex (standalone build) ships under /showdex. It is Showdex v1.4.2
@@ -185,7 +173,6 @@ html = html.replace(
 	'\t<script defer src="/data/native-moves.js"></script>\n' +
 	'\t<script defer src="/native/native-shell.js?v=' + assetToken + '"></script>\n' +
 	'\t<script defer src="/native/native-ui.js?v=' + assetToken + '"></script>\n' +
-	'\t<script defer src="/native/native-arenas.js?v=' + assetToken + '"></script>\n' +
 	'\t<script defer src="/native/bootstrap.js?v=' + assetToken + '"></script>\n\n</body></html>'
 );
 

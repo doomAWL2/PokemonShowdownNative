@@ -3044,27 +3044,265 @@ body.psn-compact-chat .battle-log .inner {
 	}
 }
 
-/* Battle arena background: a Sword/Shield stadium picture drawn by
- * native-arenas.js replaces the flat 2D backdrop. */
-.innerbattle > canvas.psn-arena-bg {
+/* ------------------------------------------------------------------ */
+/* Battle HP bars: Showdown's own stat bars in the native UI style     */
+/* ------------------------------------------------------------------ */
+
+/* Visual change only. The bar keeps the left/top position and the size the
+ * battle script gives it (the HP fill still uses Showdown's 150 px scale),
+ * and the Pokémon sprites, field and backdrop stay exactly where they are. */
+.innerbattle .statbar {
+	box-sizing: border-box;
+	width: 166px;
+	min-height: 40px;
+	padding: 3px 6px 4px;
+	background: linear-gradient(180deg, rgba(9, 12, 17, 0.9) 0%, rgba(9, 12, 17, 0.78) 100%);
+	backdrop-filter: blur(4px) saturate(1.1);
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	border-radius: 1px;
+	box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+	color: #ffffff;
+}
+
+/* The same side colours as the team cards: red for your side, light red for
+ * the opponent. */
+.innerbattle .rstatbar {
+	box-shadow: inset 0 2px 0 var(--ps-accent), 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.innerbattle .lstatbar {
+	box-shadow: inset 0 2px 0 var(--ps-accent-2), 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.innerbattle .statbar strong {
+	display: block;
+	margin: 0 -2px 3px;
+	font-family: var(--ps-font-display, var(--ps-font, "Segoe UI", system-ui, sans-serif));
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.01em;
+	line-height: 1.2;
+	color: #ffffff;
+	text-shadow: none;
+	text-align: center;
+	white-space: nowrap;
+}
+
+.innerbattle .statbar strong small {
+	margin-left: 2px;
+	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif);
+	font-size: 9px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	color: rgba(255, 255, 255, 0.62);
+}
+
+.innerbattle .statbar strong img {
+	vertical-align: baseline;
+}
+
+/* HP track: 150 px wide, the same scale the battle script writes the fill in.
+ * The track is drawn by ::before so the status labels below it stay inside
+ * the panel and grow the panel only when they are there. */
+.innerbattle .statbar .hpbar {
+	position: relative;
+	box-sizing: content-box;
+	width: 150px;
+	height: auto;
+	padding: 0;
+	margin: 0 auto;
+	background: none;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.innerbattle .statbar .hpbar::before {
+	content: "";
 	position: absolute;
 	left: 0;
+	right: 0;
 	top: 0;
-	width: 100%;
-	height: 100%;
-	display: block;
-	pointer-events: none;
+	height: 10px;
+	box-sizing: border-box;
+	background: rgba(3, 6, 10, 0.72);
+	border: 1px solid rgba(255, 255, 255, 0.22);
+	border-radius: 1px;
+	box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
 }
-.innerbattle.psn-arena-on > .backdrop {
-	display: none !important;
+
+.innerbattle .statbar .hpbar .prevhp {
+	position: relative;
+	height: 8px;
+	transform: translateY(1px);
+	background: rgba(76, 195, 138, 0.4);
+	border-radius: 0;
 }
-/* Weather / terrain banners keep their text but drop the flat 2D overlay. */
-.innerbattle.psn-arena-on > .weather {
-	background: none !important;
+
+.innerbattle .statbar .hpbar .prevhp-yellow {
+	background: rgba(240, 178, 62, 0.4);
 }
-.innerbattle.psn-arena-on > .weather em {
-	color: #ffffff !important;
-	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 10px rgba(0, 0, 0, 0.55) !important;
+
+.innerbattle .statbar .hpbar .prevhp-red {
+	background: rgba(255, 98, 109, 0.4);
+}
+
+.innerbattle .statbar .hpbar .hp {
+	height: 8px;
+	border: 0;
+	border-radius: 0;
+	background: #3fbf7a;
+	box-shadow: 0 0 6px rgba(63, 191, 122, 0.35);
+}
+
+.innerbattle .statbar .hpbar .hp-yellow {
+	border: 0;
+	background: #f0b23e;
+	box-shadow: 0 0 6px rgba(240, 178, 62, 0.35);
+}
+
+.innerbattle .statbar .hpbar .hp-red {
+	border: 0;
+	background: #ff626d;
+	box-shadow: 0 0 6px rgba(255, 98, 109, 0.4);
+}
+
+/* HP percentage badge in the top-right corner of the panel. */
+.innerbattle .statbar .hpbar .hptext {
+	top: -16px;
+	right: 0;
+	left: auto;
+	box-sizing: border-box;
+	width: auto;
+	min-width: 34px;
+	height: 13px;
+	padding: 0 4px;
+	background: rgba(255, 255, 255, 0.12);
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 1px;
+	color: #ffffff;
+	text-shadow: none;
+	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif);
+	font-size: 9px;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	line-height: 11px;
+	text-align: center;
+}
+
+.innerbattle .statbar .hpbar .hptextborder {
+	display: none;
+}
+
+/* Status and stat-change labels, below the HP track. */
+.innerbattle .statbar .hpbar .status {
+	position: relative;
+	min-height: 0;
+	font-size: 8px;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.innerbattle .statbar .hpbar .status:not(:empty) {
+	margin-top: 4px;
+}
+
+.innerbattle .statbar .status span {
+	display: inline-block;
+	padding: 1px 4px;
+	margin-right: 2px;
+	border: 0;
+	border-radius: 1px;
+	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif);
+	font-size: 8px;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+	line-height: 1.25;
+	text-transform: uppercase;
+}
+
+.innerbattle .statbar .status span.brn {
+	background: #d9583b;
+	color: #ffffff;
+}
+
+.innerbattle .statbar .status span.psn {
+	background: #a345b8;
+	color: #ffffff;
+}
+
+.innerbattle .statbar .status span.par {
+	background: #c9a92c;
+	color: #14171c;
+}
+
+.innerbattle .statbar .status span.slp {
+	background: #8f7aa8;
+	color: #ffffff;
+}
+
+.innerbattle .statbar .status span.frz {
+	background: #3fa9c9;
+	color: #ffffff;
+}
+
+.innerbattle .statbar .status span.bad {
+	background: rgba(255, 98, 109, 0.18);
+	border: 1px solid rgba(255, 98, 109, 0.5);
+	color: #ff9299;
+}
+
+.innerbattle .statbar .status span.good {
+	background: rgba(76, 195, 138, 0.18);
+	border: 1px solid rgba(76, 195, 138, 0.5);
+	color: #7be0ae;
+}
+
+.innerbattle .statbar .status span.neutral {
+	background: rgba(255, 255, 255, 0.1);
+	border: 1px solid rgba(255, 255, 255, 0.22);
+	color: #c7ced9;
+}
+
+/* Doubles and FFA: Showdown stacks the two bars of one side 22 px apart, so
+ * the panels use a compact single-row layout. Names, bars and the HP badge
+ * stay in view, and the status labels sit in the name row on the left. The
+ * bars keep Showdown's own left/top values. */
+.innerbattle:has(.statbar.rightstatbar) .statbar {
+	min-height: 0;
+	padding: 2px 6px;
+}
+
+.innerbattle:has(.statbar.rightstatbar) .statbar strong {
+	margin-bottom: 1px;
+	font-size: 10px;
+	line-height: 1.15;
+}
+
+.innerbattle:has(.statbar.rightstatbar) .statbar strong small {
+	font-size: 8px;
+}
+
+.innerbattle:has(.statbar.rightstatbar) .statbar .hpbar .hptext {
+	top: -13px;
+	height: 12px;
+	min-width: 30px;
+	font-size: 8px;
+	line-height: 10px;
+}
+
+.innerbattle:has(.statbar.rightstatbar) .statbar .hpbar .status,
+.innerbattle:has(.statbar.rightstatbar) .statbar .hpbar .status:not(:empty) {
+	position: absolute;
+	left: 0;
+	top: -13px;
+	margin-top: 0;
+}
+
+.innerbattle:has(.statbar.rightstatbar) .statbar .status span {
+	padding: 1px 3px;
+	margin-right: 1px;
+	font-size: 7px;
 }
 
 /* ------------------------------------------------------------------ */

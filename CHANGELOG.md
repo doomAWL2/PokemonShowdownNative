@@ -4,10 +4,10 @@ All notable changes to Pokémon Showdown! Native. The format follows [Keep a Cha
 
 ## [1.5.0] - 2026-12-24
 
-The 1.5.0–2.0.0 release line (3D battle sprites and the fullscreen battle screen) is replaced. This release goes back to the classic battle layout with 2D animated sprites and keeps two things from that work: the stadium arenas and the reworked battle side cards.
+The 1.5.0–2.0.0 release line (3D battle sprites, the fullscreen battle screen and custom arena pictures) is replaced. This release goes back to the classic battle layout with 2D animated sprites and the normal Pokémon Showdown battlefield (original backdrops, camera and Pokémon positions), and gives the Pokémon HP bars and the battle side cards the app's style.
 
 ### Added
-- **Game arenas.** Every battle now takes place in a stadium from *Pokémon Sword and Shield* instead of the flat 2D backdrop: Wyndon, Turffield, Hulbury, Motostoke, Ballonlea, Circhester, Hammerlocke and the standard stadium (pictures in `vendor/arenas/`, copied to `/native/arenas` by `scripts/prepare-dist.mjs`). `scripts/native-arenas.js` draws the picture on a canvas behind the battle and picks the stadium from the battle's own backdrop (snow → Circhester, water → Hulbury, forest → Turffield, cave → Hammerlocke, dark → Ballonlea, desert → Motostoke, city → Wyndon or the standard stadium, meadow → Wyndon, Turffield, Motostoke or the standard stadium). The picture is placed so its floor lines meet the bottom of the player's and the opponent's sprite boxes, covers the whole battle stage and replaces the 2D backdrop; weather banners keep their text. If the pictures are missing (browser extension), the normal backdrop stays.
+- **Reworked battle HP bars.** Showdown's own stat bars (`.statbar`) are restyled in `scripts/native-ui.css` only: a dark glass panel with the side colour strip (red for your side, light red for the opponent), the name and level, a flat HP bar (green, yellow or red), the HP percentage in a badge in the panel corner, and flat labels for status and stat changes. Doubles and FFA use a compact single-row panel with the labels in the name row. The bars keep Showdown's own `left`/`top` values, size and 150 px HP scale; no HTML, sprite, field or backdrop is changed.
 - **Reworked battle side cards.** The player and opponent cards are dark glass panels with a **Your team** / **Opponent** label, the trainer name, a framed trainer portrait with a team colour strip and the six team slots in a 2 × 3 grid; doubles and FFA cards use a compact layout.
 - **Hover cards and Pokédex sprites for new forms.** `spriteIdOf` in `scripts/native-ui.js` builds the sprite id like Showdown's own `Dex.species` (Rapidash-Galar → `rapidash-galar`, Charizard-Mega-X → `charizard-megax`, Charizard-Gmax → `charizard-gmax`, Totem forms drop the suffix), and a form without a sprite of its own falls back to its base species sprite.
 - Native scripts and styles in the app page carry a cache token that changes with each build.
@@ -15,11 +15,11 @@ The 1.5.0–2.0.0 release line (3D battle sprites and the fullscreen battle scre
 ### Removed
 - **3D battle sprites**: the model pack `vendor/pokemon3d/`, three.js `vendor/three/`, `scripts/native-3d.js`, the 3D battle sprites setting (`threeDSprites` in `settings.json` and `three_d_sprites` in the Rust settings). Battles use Showdown's 2D animated sprites again.
 - **Fullscreen battle screen**: `scripts/native-battle.js`, the fullscreen battle setting, the battle HUD and the fullscreen move deck. Battles use the classic side-by-side layout with the chat column again.
-- The six generator-made outdoor arena pictures (`route`, `lake`, `woods`, `snowfield`, `canyon`, `cave`).
+- **Custom battle arenas**: `scripts/native-arenas.js` and the stadium pictures (`vendor/arenas/`). Battles use Showdown's original backdrops, camera and Pokémon positions again.
 
 ### Changed
 - `extension/manifest.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json` are back at version `1.5.0`. An installed 2.0.0 updates to it from **Settings → Updates → Install this version**.
-- `scripts/prepare-dist.mjs` copies `scripts/native-arenas.js` and the eight stadium pictures and removes old 3D files from the client folder.
+- `scripts/prepare-dist.mjs` copies the native scripts and styles and removes old 3D, battle and arena files from the client folder.
 
 ## [1.0.0] - 2026-12-24
 
