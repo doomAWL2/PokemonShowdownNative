@@ -2,6 +2,17 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] - 2026-12-24
+
+### Fixed
+- **3D sprites are no longer cut off while they move.** Every Pokémon now gets a canvas with extra room on all sides (55% of its sprite box more, kept inside the battle stage), so moving parts stay inside the view: the idle sway, a mane, a tail, wings, attacks and hit reactions. Before, the canvas was only the 2D sprite box, so any movement past the box edge was cut off (for example Tauros's mane and tail).
+- **The camera is fitted to the model's real perspective silhouette.** The viewer now projects points from every idle pose of the model and solves the camera distance, pitch and sideways offset, so the model's outline sits centred in its canvas and its lowest point rests on the arena floor line. Before, the fit used flat (orthographic) bounds, so a model with depth (a quadruped, or a model seen at an angle) sat off-centre and its near side was cut off.
+- The contact shadow now sits under the points that touch the ground (paws, feet, tail tip) instead of the canvas centre.
+
+### Changed
+- The model keeps the size it has in the 2D sprite box; the bigger canvas is only for motion. Canvas resolution cap raised from 512 to 768 px so the bigger canvases stay sharp.
+- Version bumped to `1.9.0` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.lock` and `extension/manifest.json`.
+
 ## [1.8.0] - 2026-12-24
 
 ### Fixed

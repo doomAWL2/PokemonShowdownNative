@@ -18,7 +18,9 @@
 // water, forest, cave, ...) and one of them is picked at random. The picture
 // is shifted so the models stand on the ground: each model stands upright on
 // the near or far ground line of the picture, with a camera above it that
-// looks down at the field like the arena camera does.
+// looks down at the field like the arena camera does. The canvas of every
+// sprite is larger than its 2D sprite box, and the camera is fitted to the
+// model's real (perspective) silhouette, so moving poses are not cut off.
 //
 // Models are conversions of the Scarlet/Violet and Legends: Z-A models from
 // nostalgia64.com (free for educational use; Pokémon is a Nintendo/Game Freak
@@ -32,8 +34,17 @@ var MANIFEST_URL = '/native/pokemon3d/manifest.json';
 var SHINY_MANIFEST_URL = '/native/pokemon3d/manifest-shiny.json';
 var MODEL_BASE = '/native/pokemon3d/';
 var SPRITE_RE = /\/sprites\/([a-z0-9-]+)\/([^/?#]+)\.(?:gif|png)(?:[?#]|$)/i;
-var MAX_RENDER = 512;
+var MAX_RENDER = 768;
 var FILL = 0.86; // fraction of the visible sprite box the model's silhouette fills
+// Extra canvas room around the sprite box, as a fraction of the box size (and
+// a minimum in layout pixels), so moving poses (idle bobbing, tails, wings,
+// attacks) are not cut off by the canvas edge. The model keeps the size it
+// has in the sprite box; the extra room is only for motion.
+var VIEW_PAD_X = 0.55;
+var VIEW_PAD_Y = 0.55;
+var VIEW_PAD_MIN = 20;
+var CLOUD_PER_POSE = 420; // model points kept per idle pose for the camera fit
+var GROUND_BAND = 0.05; // part of the model height counted as touching the ground
 // Height of the camera above the ground point, in radians (about 17 degrees):
 // the model is seen a little from above, like the arena camera sees the field.
 // The model itself stays upright, so its feet and tail rest on the ground.
@@ -185,9 +196,12 @@ function measure(root) {
 
 // Bounds of the model as seen by the camera after turning it by `angle`
 // around Y: projected horizontal extent, vertical extent and view-space depth.
-function viewBounds(root, angle) {
+// When `cloud` is given, every `stride`-th vertex is also added to it as
+// rotated-frame points (x, y, z) for the perspective camera fit.
+function viewBounds(root, angle, cloud, stride) {
 	var cos = Math.cos(angle), sin = Math.sin(angle);
 	var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+	var n = 0;
 	eachVertex(root, function (v) {
 		var px = cos * v.x + sin * v.z;
 		var pz = -sin * v.x + cos * v.z;
@@ -197,6 +211,8 @@ function viewBounds(root, angle) {
 		if (v.y > maxY) maxY = v.y;
 		if (pz < minZ) minZ = pz;
 		if (pz > maxZ) maxZ = pz;
+		n++;
+		if (cloud && (n % stride) === 0) cloud.push(px, v.y, pz);
 	});
 	if (!isFinite(minX)) return { minX: -0.5, maxX: 0.5, minY: -0.5, maxY: 0.5, minZ: -0.5, maxZ: 0.5 };
 	return { minX: minX, maxX: maxX, minY: minY, maxY: maxY, minZ: minZ, maxZ: maxZ };
@@ -241,11 +257,21 @@ function buildModel(gltf, back) {
 	// Center the model on its projected silhouette, not its bounding box, so
 	// long tails or wide wings do not push the body off-center. Measure the
 	// union of several poses across the idle loop so parts that move (wings,
-	// tails, arms) stay inside the view.
+	// tails, arms) stay inside the view. The same samples give a small cloud
+	// of points (in the rotated frame) that the draw step projects to fit the
+	// camera to the real silhouette of every Pokémon.
 	var cos = Math.cos(angle), sin = Math.sin(angle);
 	root.position.sub(center);
 	var idleHold = Math.min(idleDur * 0.35, 2);
 	var samples = idleDur > 0.05 ? IDLE_SAMPLES : 1;
+	var total = 0;
+	root.traverse(function (o) {
+		if (o.isMesh && o.geometry && o.geometry.attributes && o.geometry.attributes.position) {
+			total += Math.min(o.geometry.attributes.position.count, 40000);
+		}
+	});
+	var stride = Math.max(1, Math.ceil(total / CLOUD_PER_POSE));
+	var cloud = [];
 	var vb = null;
 	for (var s = 0; s < samples; s++) {
 		if (samples > 1) {
@@ -253,7 +279,7 @@ function buildModel(gltf, back) {
 			mixer.update(0);
 		}
 		root.updateMatrixWorld(true);
-		var b = viewBounds(root, angle);
+		var b = viewBounds(root, angle, cloud, stride);
 		if (!vb) {
 			vb = b;
 		} else {
@@ -278,9 +304,18 @@ function buildModel(gltf, back) {
 	root.position.y += -cy;
 	root.position.z += sin * -cx + cos * -cz;
 	root.updateMatrixWorld(true);
+	var rawH = Math.max(vb.maxY - vb.minY, 0.001);
+	var ground = [];
+	for (var k = 0; k < cloud.length; k += 3) {
+		cloud[k] -= cx;
+		cloud[k + 1] -= cy;
+		cloud[k + 2] -= cz;
+		// Points near the ground (paws, feet, tail tip): the shadow goes there.
+		if (cloud[k + 1] <= rawH * GROUND_BAND) ground.push(cloud[k], cloud[k + 1], cloud[k + 2]);
+	}
 	var ext = {
 		w: Math.max(vb.maxX - vb.minX, 0.001) * FIT_PAD,
-		h: Math.max(vb.maxY - vb.minY, 0.001) * FIT_PAD
+		h: rawH * FIT_PAD
 	};
 
 	var scene = new THREE.Scene();
@@ -319,7 +354,9 @@ function buildModel(gltf, back) {
 		mixer: mixer,
 		idle: idleAction,
 		actions: actions,
-		extent: ext
+		extent: ext,
+		points: cloud,
+		ground: ground
 	};
 }
 
@@ -416,7 +453,7 @@ function hookBattle() {
 }
 
 function attach(img, info, file) {
-	var entry = { img: img, id: info.id, back: info.back, shiny: info.shiny, canvas: null, ctx: null, scene: null, camera: null, mixer: null, idle: null, actions: null, oneshot: null, extent: null, ready: false, dead: false };
+	var entry = { img: img, id: info.id, back: info.back, shiny: info.shiny, canvas: null, ctx: null, scene: null, camera: null, mixer: null, idle: null, actions: null, oneshot: null, extent: null, points: null, ground: null, fit: null, ready: false, dead: false };
 	sprites.add(entry);
 	img.__psn3d = entry;
 	img.classList.add('psn-3d-sprite');
@@ -434,6 +471,8 @@ function attach(img, info, file) {
 		entry.idle = model.idle;
 		entry.actions = model.actions;
 		entry.extent = model.extent;
+		entry.points = model.points;
+		entry.ground = model.ground;
 		if (entry.mixer) entry.mixer.__psn3dEntry = entry;
 		if (!entry.canvas) {
 			entry.canvas = document.createElement('canvas');
@@ -460,7 +499,7 @@ function disposeEntry(entry) {
 	}
 	entry.idle = null;
 	if (entry.canvas && entry.canvas.parentNode) entry.canvas.parentNode.removeChild(entry.canvas);
-	entry.canvas = null; entry.ctx = null; entry.scene = null; entry.camera = null; entry.extent = null; entry.ready = false;
+	entry.canvas = null; entry.ctx = null; entry.scene = null; entry.camera = null; entry.extent = null; entry.points = null; entry.ground = null; entry.fit = null; entry.ready = false;
 	if (entry.img) {
 		entry.img.classList.remove('psn-3d-sprite');
 		if (entry.img.__psn3d === entry) entry.img.__psn3d = null;
@@ -687,6 +726,112 @@ function renderBackgrounds() {
 	});
 }
 
+// Camera for one sprite: fit the model's projected silhouette (the points
+// sampled across the idle loop) into the target size, centred left-right in
+// the viewport, with its lowest point on the feet line (bottomNdc). The
+// camera sits above the ground in front of the model (MODEL_ELEVATION) and is
+// aimed down at it. Distance, pitch and sideways offset are solved in a few
+// fixed-point steps because a perspective projection does not scale linearly
+// with distance, so the fit is exact for every model whatever its depth.
+function fitCamera(sp, aspect, bottomNdc, fitW, fitH) {
+	var key = aspect.toFixed(4) + ',' + bottomNdc.toFixed(4) + ',' + fitW.toFixed(4) + ',' + fitH.toFixed(4);
+	if (sp.fit && sp.fit.key === key) return sp.fit;
+	var tanFov = Math.tan(15 * Math.PI / 180);
+	var sinE = Math.sin(MODEL_ELEVATION), cosE = Math.cos(MODEL_ELEVATION);
+	var ext = sp.extent || { w: 1, h: 1 };
+	var pts = sp.points;
+	if (!pts || pts.length < 9) {
+		// No point cloud (should not happen): use the corners of the bounds.
+		var hw = ext.w / 2, hh = ext.h / FIT_PAD;
+		pts = [-hw, 0, 0, hw, 0, 0, -hw, hh, 0, hw, hh, 0, -hw, hh * 0.5, hw * 0.3, hw, hh * 0.5, -hw * 0.3];
+	}
+	fitW = Math.max(fitW, 0.01);
+	fitH = Math.max(fitH, 0.01);
+	var kx = 1 / (tanFov * aspect), ky = 1 / tanFov;
+	var D = (ext.h * cosE / (2 * fitH * tanFov) + ext.w / (2 * fitW * tanFov * aspect)) * 0.65;
+	var alpha = MODEL_ELEVATION - Math.atan(-bottomNdc * tanFov);
+	var ox = 0;
+	var minX = 0, maxX = 0, minY = 0, maxY = 0;
+	for (var it = 0; it < 12; it++) {
+		var camY = D * sinE, camZ = D * cosE;
+		var ca = Math.cos(alpha), sa = Math.sin(alpha);
+		minX = Infinity; maxX = -Infinity; minY = Infinity; maxY = -Infinity;
+		for (var i = 0; i < pts.length; i += 3) {
+			var dx = pts[i] - ox, dy = pts[i + 1] - camY, dz = pts[i + 2] - camZ;
+			var depth = -dy * sa - dz * ca;
+			if (depth < 0.01) depth = 0.01;
+			var px = dx * kx / depth;
+			var py = (dy * ca - dz * sa) * ky / depth;
+			if (px < minX) minX = px;
+			if (px > maxX) maxX = px;
+			if (py < minY) minY = py;
+			if (py > maxY) maxY = py;
+		}
+		var curW = Math.max(maxX - minX, 1e-4), curH = Math.max(maxY - minY, 1e-4);
+		var sc = Math.max(curW / (2 * fitW), curH / (2 * fitH));
+		if (sc < 0.5) sc = 0.5;
+		if (sc > 2) sc = 2;
+		D = Math.min(D * sc, 900);
+		var da = (bottomNdc - minY) * tanFov;
+		if (da < -0.1) da = -0.1;
+		if (da > 0.1) da = 0.1;
+		alpha += da;
+		ox += ((minX + maxX) / 2) * D * tanFov * aspect;
+	}
+	// Final projection with the solved camera, and the shadow spot under the
+	// points that touch the ground.
+	var camY = D * sinE, camZ = D * cosE;
+	var ca = Math.cos(alpha), sa = Math.sin(alpha);
+	minX = Infinity; maxX = -Infinity; minY = Infinity; maxY = -Infinity;
+	for (var j = 0; j < pts.length; j += 3) {
+		var dx2 = pts[j] - ox, dy2 = pts[j + 1] - camY, dz2 = pts[j + 2] - camZ;
+		var depth2 = -dy2 * sa - dz2 * ca;
+		if (depth2 < 0.01) depth2 = 0.01;
+		var px2 = dx2 * kx / depth2;
+		var py2 = (dy2 * ca - dz2 * sa) * ky / depth2;
+		if (px2 < minX) minX = px2;
+		if (px2 > maxX) maxX = px2;
+		if (py2 < minY) minY = py2;
+		if (py2 > maxY) maxY = py2;
+	}
+	var gx = (minX + maxX) / 2, gy = bottomNdc, gw = (maxX - minX) * 0.25;
+	var gp = sp.ground;
+	if (gp && gp.length >= 3) {
+		var gminX = Infinity, gmaxX = -Infinity, gsumY = 0, gn = 0;
+		for (var g = 0; g < gp.length; g += 3) {
+			var gdx = gp[g] - ox, gdy = gp[g + 1] - camY, gdz = gp[g + 2] - camZ;
+			var gd = -gdy * sa - gdz * ca;
+			if (gd < 0.01) gd = 0.01;
+			var gpx = gdx * kx / gd;
+			var gpy = (gdy * ca - gdz * sa) * ky / gd;
+			if (gpx < gminX) gminX = gpx;
+			if (gpx > gmaxX) gmaxX = gpx;
+			gsumY += gpy;
+			gn++;
+		}
+		if (gn && isFinite(gminX)) {
+			gx = (gminX + gmaxX) / 2;
+			gy = gsumY / gn;
+			gw = Math.max((gmaxX - gminX) * 0.5, (maxX - minX) * 0.16);
+		}
+	}
+	sp.fit = {
+		key: key,
+		D: D,
+		ox: ox,
+		alpha: alpha,
+		sinE: sinE,
+		cosE: cosE,
+		yLook: camY - camZ * Math.tan(alpha),
+		minX: minX,
+		maxX: maxX,
+		gx: gx,
+		gy: gy,
+		gw: gw
+	};
+	return sp.fit;
+}
+
 function draw(now) {
 	rafId = window.requestAnimationFrame(draw);
 	if (!enabled) return;
@@ -712,31 +857,65 @@ function draw(now) {
 			if (sp.canvas.style.display !== 'none') sp.canvas.style.display = 'none';
 			return;
 		}
-		// Viewbox: the part of the sprite box that is really visible. It is
-		// clipped to the battle stage and kept above the message bar, so tall
-		// models (whose sprite box runs past the bottom of the stage) are not
-		// cut off, and the model is centered in the space it has.
-		var view = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+		// Sprite box: the 2D sprite's layout box. The model keeps the size it
+		// has in this box.
+		var box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
 		var stage = img.closest ? img.closest('.innerbattle') : null;
+		var stageBox = null;
 		// Screen y of the arena floor line the feet of the model stand on.
 		var feetY = null;
+		var scl = 1, scly = 1;
 		if (stage && stage.offsetWidth && stage.offsetHeight) {
 			var sr = stage.getBoundingClientRect();
-			var scl = sr.width / stage.offsetWidth;
-			var scly = sr.height / stage.offsetHeight;
+			scl = sr.width / stage.offsetWidth;
+			scly = sr.height / stage.offsetHeight;
 			if (!scl || !isFinite(scl)) scl = 1;
 			if (!scly || !isFinite(scly)) scly = 1;
-			view.left = Math.max(view.left, sr.left + STAGE_MARGIN * scl);
-			view.top = Math.max(view.top, sr.top + STAGE_MARGIN * scly);
-			view.right = Math.min(view.right, sr.right - STAGE_MARGIN * scl);
-			view.bottom = Math.min(view.bottom, sr.bottom - STAGE_BOTTOM_RESERVE * scly);
+			stageBox = {
+				left: sr.left + STAGE_MARGIN * scl,
+				top: sr.top + STAGE_MARGIN * scly,
+				right: sr.right - STAGE_MARGIN * scl,
+				bottom: sr.bottom - STAGE_BOTTOM_RESERVE * scly
+			};
+			// The sprite box clipped to the battle stage, above the message bar.
+			box.left = Math.max(box.left, stageBox.left);
+			box.top = Math.max(box.top, stageBox.top);
+			box.right = Math.min(box.right, stageBox.right);
+			box.bottom = Math.min(box.bottom, stageBox.bottom);
 			// Stand on the arena floor: the feet of the model follow the floor
 			// line of the arena picture (near side for the player, far side for
-			// the opponent). The viewbox is extended down to that line, so a
-			// short sprite box (small Pokémon) still reaches the floor.
+			// the opponent). The box is extended down to that line, so a short
+			// sprite box (small Pokémon) still reaches the floor.
 			feetY = sr.top + (sp.back ? ARENA_NEAR_Y : ARENA_FAR_Y) * sr.height;
-			var needBottom = Math.min(feetY + 10 * scly, sr.bottom - STAGE_BOTTOM_RESERVE * scly);
-			if (needBottom > view.bottom) view.bottom = needBottom;
+			var needBottom = Math.min(feetY + 10 * scly, stageBox.bottom);
+			if (needBottom > box.bottom) box.bottom = needBottom;
+		}
+		var bw = box.right - box.left, bh = box.bottom - box.top;
+		if (bw < 6 || bh < 6) {
+			if (sp.canvas.style.display !== 'none') sp.canvas.style.display = 'none';
+			return;
+		}
+		// Viewport: the sprite box plus room on every side for moving poses
+		// (idle bobbing, tails, wings, attacks), kept inside the battle stage
+		// and centred on the sprite. The model is still sized from the sprite
+		// box, so the extra room never makes it bigger.
+		var view = { left: box.left, top: box.top, right: box.right, bottom: box.bottom };
+		var padX = Math.max(bw * VIEW_PAD_X, VIEW_PAD_MIN * scl);
+		var padY = Math.max(bh * VIEW_PAD_Y, VIEW_PAD_MIN * scly);
+		var cx = (box.left + box.right) / 2;
+		view.top = box.top - padY;
+		view.bottom = Math.max(box.bottom, feetY === null ? box.bottom : feetY + 10 * scly) + padY;
+		if (stageBox) {
+			// If one side hits the stage edge, pull the other side in by the
+			// same amount so the sprite stays in the middle of its canvas.
+			var halfW = Math.min(bw / 2 + padX, cx - stageBox.left, stageBox.right - cx);
+			view.left = cx - halfW;
+			view.right = cx + halfW;
+			if (view.top < stageBox.top) view.top = stageBox.top;
+			if (view.bottom > stageBox.bottom) view.bottom = stageBox.bottom;
+		} else {
+			view.left = box.left - padX;
+			view.right = box.right + padX;
 		}
 		var vw = view.right - view.left, vh = view.bottom - view.top;
 		if (vw < 6 || vh < 6) {
@@ -748,13 +927,22 @@ function draw(now) {
 		if (feetY === null || feetY > view.bottom) feetFrac = (1 + FILL) / 2;
 		else if (feetY < view.top) feetFrac = 0;
 		else feetFrac = (feetY - view.top) / vh;
-		// Canvas resolution: match the displayed viewbox, capped.
+		// Size target: the model fills the same part of the sprite box as
+		// before (FILL of the box height above the feet line, or of its
+		// width), not of the bigger viewport.
+		var feetFracBox;
+		if (feetY === null || feetY > box.bottom) feetFracBox = (1 + FILL) / 2;
+		else if (feetY < box.top) feetFracBox = 0;
+		else feetFracBox = (feetY - box.top) / bh;
+		var fitH = Math.min(FILL, Math.max(0.2, feetFracBox - 0.03)) * bh / vh / FIT_PAD;
+		var fitW = FILL * bw / vw / FIT_PAD;
+		// Canvas resolution: match the displayed viewport, capped.
 		var ratio = Math.min(1, MAX_RENDER / Math.max(vw * dpr, vh * dpr));
 		var pw = Math.max(8, Math.round(vw * dpr * ratio));
 		var ph = Math.max(8, Math.round(vh * dpr * ratio));
 		// The canvas is absolutely positioned inside the same container as the
 		// sprite image. The battle stage is often CSS-scaled to fit the window,
-		// so convert the viewbox's screen box back into the container's layout
+		// so convert the viewport's screen box back into the container's layout
 		// pixels (divide by the scale between layout and screen size).
 		var op = img.offsetParent || document.body;
 		var opr = op.getBoundingClientRect();
@@ -769,34 +957,16 @@ function draw(now) {
 		sp.canvas.style.opacity = String(opacity);
 		sp.canvas.style.display = 'block';
 		if (sp.mixer) sp.mixer.update(dt);
-		// The model stands upright on the ground point (y = 0 in its scene).
-		// The camera sits in front of it and above it (elevation
-		// MODEL_ELEVATION), aimed so that the ground point lands on the floor
-		// line of the arena picture (targetNdc). Everything on the model is at
-		// or above y = 0, so the tail and feet rest on the ground and nothing
-		// goes through it.
+		// Fit the camera to the model's projected silhouette: centred in the
+		// viewport, lowest point on the floor line (feetFrac), as large as the
+		// sprite box allows. The model stands upright on y = 0 in its scene and
+		// the camera sits above it (MODEL_ELEVATION), so its feet and tail rest
+		// on the ground.
 		var aspect = pw / ph;
-		var halfFov = (30 * Math.PI / 180) / 2;
-		var tanFov = Math.tan(halfFov);
-		var ext = sp.extent || { w: 1, h: 1 };
-		var targetNdc = 1 - 2 * feetFrac;
-		var delta = Math.atan(-targetNdc * tanFov);
-		var elev = MODEL_ELEVATION;
-		var alpha = elev - delta;
-		var sinE = Math.sin(elev), cosE = Math.cos(elev);
-		var sinA = Math.sin(alpha);
-		var sinD = Math.sin(delta), cosD = Math.cos(delta);
-		// Height of the model as a fraction of the viewbox (leave room for a
-		// model that stands low in the viewbox, e.g. a far sprite with a tall box).
-		var fitH = Math.min(FILL, Math.max(0.2, feetFrac - 0.03));
-		var dist = (ext.h * cosE / (2 * fitH * tanFov) + ext.h * sinA * cosD) / (cosD * cosD);
-		var distW = (ext.w * 0.5 / FILL) / (tanFov * aspect);
-		if (distW > dist) dist = distW;
-		dist = Math.min(dist, 900);
-		var yLook = dist * sinE - dist * cosE * Math.tan(alpha);
+		var fit = fitCamera(sp, aspect, 1 - 2 * feetFrac, fitW, fitH);
 		sp.camera.aspect = aspect;
-		sp.camera.position.set(0, dist * sinE, dist * cosE);
-		sp.camera.lookAt(0, yLook, 0);
+		sp.camera.position.set(fit.ox, fit.D * fit.sinE, fit.D * fit.cosE);
+		sp.camera.lookAt(fit.ox, fit.yLook, 0);
 		sp.camera.updateProjectionMatrix();
 		gl.setSize(pw, ph, false);
 		gl.render(sp.scene, sp.camera);
@@ -805,17 +975,21 @@ function draw(now) {
 		}
 		fb.ctx.clearRect(0, 0, pw, ph);
 		fb.ctx.drawImage(gl.domElement, 0, 0);
-		sp.canvas.width = pw; sp.canvas.height = ph;
+		if (sp.canvas.width !== pw || sp.canvas.height !== ph) {
+			sp.canvas.width = pw; sp.canvas.height = ph;
+		}
 		// Soft contact shadow on the ground under the model, then the model.
 		var sh = sp.ctx;
 		sh.clearRect(0, 0, pw, ph);
-		var rx = (ext.w * 0.5 / (dist * tanFov * aspect)) * (pw / 2) * 0.85;
+		var rx = Math.max((fit.maxX - fit.minX) * pw * 0.2125, fit.gw * pw * 0.45, 2.5);
 		var ry = Math.max(rx * 0.26, 2);
 		if (rx > 2) {
-			var below = Math.max(ph - ph * feetFrac, 3);
+			var shX = (1 + fit.gx) / 2 * pw;
+			var shY = (1 - fit.gy) / 2 * ph;
+			var below = Math.max(ph - shY, 3);
 			if (ry > below) ry = below;
 			sh.save();
-			sh.translate(pw / 2, ph * feetFrac);
+			sh.translate(shX, shY);
 			sh.scale(rx, ry);
 			var sg = sh.createRadialGradient(0, 0, 0.1, 0, 0, 1);
 			sg.addColorStop(0, 'rgba(0,0,0,0.55)');
