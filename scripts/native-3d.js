@@ -37,13 +37,13 @@ var SPRITE_RE = /\/sprites\/([a-z0-9-]+)\/([^/?#]+)\.(?:gif|png)(?:[?#]|$)/i;
 var MAX_RENDER = 1024;
 // The model pack is in metres, so a model's height is its real height. The
 // model outline is sized as a fraction of the stage height:
-var SIZE_NEAR_PER_M = 0.27; // player's (back) sprite: typical 1.5-2 m Pokémon
-var SIZE_NEAR_MIN = 0.36; // small Pokémon (Eevee, Pikachu) still look big
-var SIZE_NEAR_MAX = 0.56;
-var SIZE_FAR_PER_M = 0.18; // opponent's (front) sprite is a little smaller
-var SIZE_FAR_MIN = 0.24;
-var SIZE_FAR_MAX = 0.40;
-var SIZE_MAX_W = 0.90; // widest outline allowed, fraction of stage height
+var SIZE_NEAR_PER_M = 0.28; // player's (back) sprite: typical 1.5-2 m Pokémon
+var SIZE_NEAR_MIN = 0.37; // small Pokémon (Eevee, Pikachu) still look big
+var SIZE_NEAR_MAX = 0.57;
+var SIZE_FAR_PER_M = 0.185; // opponent's (front) sprite is a little smaller
+var SIZE_FAR_MIN = 0.25;
+var SIZE_FAR_MAX = 0.41;
+var SIZE_MAX_W = 0.62; // widest outline allowed, fraction of stage height
 var SIZE_PAD = 0.97; // keep a little room inside those limits
 var CROWD_SCALE = 0.82; // doubles and FFA: more Pokémon on the field
 // Battlefield in layout pixels of the 640x360 battle stage. The 3D canvases
@@ -56,14 +56,14 @@ var FULL_FIELD_TOP = 40; // fullscreen battle: strip at the top for turn / weath
 var VIEW_PAD = 3; // layout px kept clear at the viewport edges
 var STATBAR_TOP = 6; // classic layout: HP bars in the top corners in 3D mode
 var STAGE_BOTTOM_RESERVE = 72; // classic layout: px kept clear for the message bar
-// Fullscreen battle slots (layout px of the 640x360 stage). Showdown puts the
-// 2D sprites at x = 210 (near) and x = 430 (far); the difference is added to
-// the 2D sprites by CSS, so GIF fallbacks line up with the 3D models.
-var FULL_NEAR_X = 200;
-var FULL_FAR_X = 470;
+// Fullscreen battle slots (layout px of the 640x360 stage). The near Pokémon
+// stands left of centre, the far one right of centre, like the Sword/Shield
+// games. scripts/native-battle.js uses the same numbers for GIF fallbacks.
+var FULL_NEAR_X = 218;
+var FULL_FAR_X = 438;
 var SHOW_NEAR_X = 210;
 var SHOW_FAR_X = 430;
-var SLOT_SPREAD = 1.15; // doubles / FFA: slots move further out
+var FULL_SLOT_STEP = 108; // fullscreen doubles: distance between partners of one side
 var CLOUD_PER_POSE = 300; // model points kept per pose for the camera fit
 // Directions whose furthest points of a pose are always kept: the 6 axes, the
 // 12 face diagonals and the 8 corner diagonals of the model's box. They pin
@@ -82,10 +82,10 @@ var EXTREME_DIRS = (function () {
 	return dirs;
 })();
 var GROUND_BAND = 0.05; // part of the model height counted as touching the ground
-// Height of the camera above the ground point, in radians (about 17 degrees):
+// Height of the camera above the ground point, in radians (about 11 degrees):
 // the model is seen a little from above, like the arena camera sees the field.
 // The model itself stays upright, so its feet and tail rest on the ground.
-var MODEL_ELEVATION = 0.30;
+var MODEL_ELEVATION = 0.19;
 var TAN_FOV = Math.tan(15 * Math.PI / 180);
 var SIN_E = Math.sin(MODEL_ELEVATION);
 var COS_E = Math.cos(MODEL_ELEVATION);
@@ -98,12 +98,12 @@ var ONESHOT_ROLES = ['attack', 'special', 'hit']; // clips whose poses must stay
 var ONESHOT_RATE = 12; // poses per second sampled from a one-shot clip
 var FIT_PAD = 1.05; // extra room for poses between the samples
 var BG_ASPECT = 16 / 9;
-var BG_MIN_W = 960;
-var BG_MAX_W = 1360;
+var BG_MIN_W = 1280;
+var BG_MAX_W = 1920;
 // Feet lines of the models on the stage (fraction of the stage height). They
-// match the bottom of Showdown's own 2D sprite boxes (near 245, far 183).
-var ARENA_NEAR_Y = 0.728;
-var ARENA_FAR_Y = 0.517;
+// are where the Sword/Shield stadium picture's own pitch lines put them.
+var ARENA_NEAR_Y = 0.775;
+var ARENA_FAR_Y = 0.545;
 
 var enabled = false;
 var manifest = null;
@@ -680,26 +680,37 @@ function scheduleScan() {
 // Arena backgrounds
 // ---------------------------------------------------------------------------
 
-// Stadium colours for each type of Showdown backdrop. Nothing is loaded from
-// disk: the arena is drawn in code, so every battle gets a clean stadium in
-// the colours of its backdrop group.
-var THEMES = {
-	grass: { skyTop: '#0d1a2b', skyMid: '#1d3b57', stand: '#22405c', standLit: '#3c6a92', board: '#0f2a3d', accent: '#57e6c2', fieldA: '#22705a', fieldB: '#1d6250', line: 'rgba(230,255,246,0.5)' },
-	water: { skyTop: '#071a2e', skyMid: '#0f3c63', stand: '#123a5c', standLit: '#2d6fa3', board: '#08253f', accent: '#65d5ff', fieldA: '#1b5f86', fieldB: '#175376', line: 'rgba(226,246,255,0.5)' },
-	snow: { skyTop: '#16222e', skyMid: '#3a5068', stand: '#3a4f66', standLit: '#7189a3', board: '#1d2b3a', accent: '#bfe6ff', fieldA: '#7e9db5', fieldB: '#7494ad', line: 'rgba(255,255,255,0.6)' },
-	cave: { skyTop: '#160f0c', skyMid: '#3a261b', stand: '#3b2a22', standLit: '#6e5140', board: '#1c120c', accent: '#ffb066', fieldA: '#6d4a33', fieldB: '#62412c', line: 'rgba(255,232,208,0.42)' },
-	city: { skyTop: '#0b1220', skyMid: '#243a5c', stand: '#26364e', standLit: '#4f6c94', board: '#101c2e', accent: '#7be0ff', fieldA: '#3f5f86', fieldB: '#38567a', line: 'rgba(232,242,255,0.5)' },
-	dark: { skyTop: '#0d0b1c', skyMid: '#2a2450', stand: '#2c2850', standLit: '#5a50a0', board: '#14112a', accent: '#c58bff', fieldA: '#36436f', fieldB: '#2f3b63', line: 'rgba(236,232,255,0.45)' },
+// Arena pictures: the real Pokémon Sword and Shield stadium screenshots
+// from vendor/arenas (copied to /native/arenas by scripts/prepare-dist.mjs).
+// Each battle picks a stadium that fits its Showdown backdrop group. Nothing
+// is drawn in code: the 3D Pokémon stand on the stadium's own pitch.
+var ARENA_BASE = '/native/arenas/';
+var ARENA_NEAR_SRC = 0.86; // near feet line in the picture (fraction of height)
+var ARENA_FAR_SRC = 0.70; // far feet line in the picture
+var ARENA_SETS = {
+	snow: ['circhester'],
+	desert: ['motostoke'],
+	water: ['hulbury'],
+	forest: ['turffield'],
+	cave: ['hammerlocke'],
+	dark: ['ballonlea'],
+	city: ['wyndon', 'standard'],
+	meadow: ['wyndon', 'turffield', 'motostoke', 'standard'],
 };
-function arenaTheme(backdrop) {
+function arenaCandidates(backdrop) {
 	var s = String(backdrop || '').toLowerCase();
-	if (/snow|ice|hail/.test(s)) return THEMES.snow;
-	if (/desert|sand|canyon|earth|volcano/.test(s)) return THEMES.cave;
-	if (/beach|shore|sea|ocean|water|river|rain|aquacorde|harbor|hulbury/.test(s)) return THEMES.water;
-	if (/cave|mine|thunder|power/.test(s)) return THEMES.cave;
-	if (/dark|night|ballonlea|ghost|spooky/.test(s)) return THEMES.dark;
-	if (/city|library|arena|skypillar|wallace|drake|indoors|stadium|league/.test(s)) return THEMES.city;
-	return THEMES.grass;
+	if (/dark/.test(s)) return ARENA_SETS.dark;
+	if (/snow|ice|hail|winter/.test(s)) return ARENA_SETS.snow;
+	if (/desert|sand|canyon|earth/.test(s)) return ARENA_SETS.desert;
+	if (/forest|wood|grove/.test(s)) return ARENA_SETS.forest;
+	if (/cave|mine|thunder|power/.test(s)) return ARENA_SETS.cave;
+	if (/beach|shore|sea|ocean|water|river|rain|harbor|lake|aqua|wallace/.test(s)) return ARENA_SETS.water;
+	if (/city|library|arena|sky|pillar|indoors|stadium|league|drake/.test(s)) return ARENA_SETS.city;
+	return ARENA_SETS.meadow;
+}
+function arenaPick(backdrop, key) {
+	var list = arenaCandidates(backdrop);
+	return list[hashStr(key) % list.length];
 }
 
 function hashStr(s) {
@@ -712,12 +723,17 @@ function hashStr(s) {
 	return h >>> 0;
 }
 
-function rng(seed) {
-	var s = seed >>> 0;
-	return function () {
-		s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-		return s / 4294967296;
-	};
+var arenaImages = {};
+function arenaImage(name) {
+	var entry = arenaImages[name];
+	if (!entry) {
+		entry = { img: new Image(), ready: false, failed: false };
+		entry.img.onload = function () { entry.ready = true; };
+		entry.img.onerror = function () { entry.failed = true; };
+		entry.img.src = ARENA_BASE + name + '.jpg';
+		arenaImages[name] = entry;
+	}
+	return entry;
 }
 
 function backdropEl(stage) {
@@ -829,118 +845,34 @@ function syncBackgrounds() {
 // Draw the stadium in code: roof lights, lit stands with a crowd, an LED
 // board, and a lined pitch with perspective mowing stripes. The pitch starts
 // just above the far feet line, so both models stand on the field.
-function drawArena(rec, theme, seed) {
+// Draw the stadium picture so that the picture's near and far feet lines
+// (ARENA_NEAR_SRC / ARENA_FAR_SRC) land on the models' foot lines
+// (ARENA_NEAR_Y / ARENA_FAR_Y), wide enough to cover the whole stage.
+function drawArena(rec, entry) {
 	var c = rec.canvas, x = rec.ctx;
 	var w = c.width, h = c.height;
-	var rand = rng(seed || 1);
-	// Sky and far hall.
-	var g = x.createLinearGradient(0, 0, 0, h * 0.5);
-	g.addColorStop(0, theme.skyTop);
-	g.addColorStop(1, theme.skyMid);
-	x.fillStyle = g;
-	x.fillRect(0, 0, w, h);
-	// Roof lights.
-	for (var l = 0; l < 5; l++) {
-		var lx = w * (0.1 + l * 0.2), ly = h * 0.02;
-		var lg = x.createRadialGradient(lx, ly, 0, lx, ly, w * 0.16);
-		lg.addColorStop(0, 'rgba(255,255,255,0.3)');
-		lg.addColorStop(1, 'rgba(255,255,255,0)');
-		x.fillStyle = lg;
-		x.fillRect(lx - w * 0.16, 0, w * 0.32, h * 0.3);
+	x.clearRect(0, 0, w, h);
+	if (!entry || !entry.ready) {
+		x.fillStyle = '#0c131c';
+		x.fillRect(0, 0, w, h);
+		return;
 	}
-	// Stands.
-	var top = h * 0.10, bot = h * 0.40;
-	var sg = x.createLinearGradient(0, top, 0, bot);
-	sg.addColorStop(0, theme.standLit);
-	sg.addColorStop(0.45, theme.stand);
-	sg.addColorStop(1, theme.skyTop);
-	x.fillStyle = sg;
-	x.fillRect(0, top, w, bot - top);
-	// Crowd: rows of small dots, with gaps for the aisles.
-	var rows = 12, cols = 64;
-	for (var r0 = 0; r0 < rows; r0++) {
-		var yy = top + (bot - top) * (0.14 + 0.86 * (r0 / rows));
-		var size = h * (0.0055 + 0.0045 * (r0 / rows));
-		for (var c0 = 0; c0 < cols; c0++) {
-			if ((c0 % 16) === 0) continue;
-			if (rand() < 0.2) continue;
-			var xx = (c0 + 0.5 + (rand() - 0.5) * 0.6) * (w / cols);
-			x.fillStyle = 'rgba(255,255,255,' + (0.05 + rand() * 0.2).toFixed(3) + ')';
-			x.beginPath();
-			x.arc(xx, yy + (rand() - 0.5) * size * 1.5, size * (0.7 + rand() * 0.6), 0, Math.PI * 2);
-			x.fill();
-		}
+	var img = entry.img;
+	var aspect = (img.naturalWidth && img.naturalHeight) ? (img.naturalWidth / img.naturalHeight) : BG_ASPECT;
+	var zoom = (ARENA_NEAR_Y - ARENA_FAR_Y) / (ARENA_NEAR_SRC - ARENA_FAR_SRC);
+	var dh = zoom * h;
+	var dw = dh * aspect;
+	if (dw < w) {
+		var k = w / dw;
+		dw = w;
+		dh *= k;
+		zoom *= k;
 	}
-	x.fillStyle = 'rgba(0,0,0,0.28)';
-	x.fillRect(0, h * 0.245, w, h * 0.022);
-	// LED board around the pitch.
-	var by0 = h * 0.40, by1 = h * 0.468;
-	var bg2 = x.createLinearGradient(0, by0, 0, by1);
-	bg2.addColorStop(0, '#05090f');
-	bg2.addColorStop(0.5, theme.board);
-	bg2.addColorStop(1, '#05090f');
-	x.fillStyle = bg2;
-	x.fillRect(0, by0, w, by1 - by0);
-	x.globalAlpha = 0.85;
-	x.fillStyle = theme.accent;
-	x.fillRect(0, by0 + (by1 - by0) * 0.42, w, Math.max(2, h * 0.006));
-	x.globalAlpha = 1;
-	for (var d = 0; d < 7; d++) {
-		var dx = w * (0.06 + d * 0.14) + rand() * w * 0.04;
-		x.fillStyle = 'rgba(255,255,255,' + (0.08 + rand() * 0.12).toFixed(3) + ')';
-		x.fillRect(dx, by0 + (by1 - by0) * 0.22, w * 0.045, (by1 - by0) * 0.2);
-	}
-	// Pitch.
-	var fy0 = by1;
-	var fh = h - fy0;
-	var fg = x.createLinearGradient(0, fy0, 0, h);
-	fg.addColorStop(0, theme.fieldB);
-	fg.addColorStop(0.55, theme.fieldA);
-	fg.addColorStop(1, theme.fieldB);
-	x.fillStyle = fg;
-	x.fillRect(0, fy0, w, fh);
-	// Mowing stripes in perspective.
-	var vpx = w * 0.5, vpy = fy0 - fh * 1.55;
-	x.save();
-	x.beginPath();
-	x.rect(0, fy0, w, fh);
-	x.clip();
-	for (var s = -9; s < 9; s++) {
-		if ((s + 9) % 2) continue;
-		var xa = w * 0.5 + s * w * 0.115, xb = w * 0.5 + (s + 1) * w * 0.115;
-		var t = (fy0 - vpy) / (h - vpy);
-		x.fillStyle = 'rgba(255,255,255,0.05)';
-		x.beginPath();
-		x.moveTo(vpx + (xa - vpx) * t, fy0);
-		x.lineTo(vpx + (xb - vpx) * t, fy0);
-		x.lineTo(xb, h);
-		x.lineTo(xa, h);
-		x.closePath();
-		x.fill();
-	}
-	x.restore();
-	// Pitch lines.
-	x.strokeStyle = theme.line;
-	x.lineWidth = Math.max(2, h * 0.006);
-	x.beginPath();
-	x.moveTo(0, fy0 + fh * 0.07);
-	x.lineTo(w, fy0 + fh * 0.07);
-	x.stroke();
-	x.save();
-	x.lineWidth = Math.max(2.5, h * 0.008);
-	x.beginPath();
-	x.ellipse(w * 0.5, fy0 + fh * 0.56, w * 0.24, fh * 0.17, 0, 0, Math.PI * 2);
-	x.stroke();
-	x.beginPath();
-	x.ellipse(w * 0.5, fy0 + fh * 0.56, w * 0.30, fh * 0.30, 0, 0, Math.PI * 2);
-	x.stroke();
-	x.restore();
-	// Vignette.
-	var vg = x.createRadialGradient(w * 0.5, h * 0.55, h * 0.3, w * 0.5, h * 0.55, w * 0.75);
-	vg.addColorStop(0, 'rgba(0,0,0,0)');
-	vg.addColorStop(1, 'rgba(0,0,0,0.4)');
-	x.fillStyle = vg;
-	x.fillRect(0, 0, w, h);
+	var dx = (w - dw) / 2;
+	var dy = ARENA_NEAR_Y * h - zoom * ARENA_NEAR_SRC * h;
+	x.imageSmoothingEnabled = true;
+	try { x.imageSmoothingQuality = 'high'; } catch (e) {}
+	x.drawImage(img, dx, dy, dw, dh);
 }
 
 function renderBackgrounds() {
@@ -949,21 +881,24 @@ function renderBackgrounds() {
 	bgStages.forEach(function (rec, stage) {
 		rec.layout = layoutStage(stage);
 		var bd = backdropEl(stage);
-		var key = bd ? (bd.style.backgroundImage || 'plain') : 'plain';
-		var theme = arenaTheme(key);
+		var key = bd ? ((bd.style.backgroundImage || '') + ' ' + (bd.className || '')) : 'plain';
+		var name = arenaPick(key, hashStr(key));
 		var rect = stage.getBoundingClientRect();
 		var w = Math.round((rect.width || 640) * dpr);
 		w = Math.max(BG_MIN_W, Math.min(BG_MAX_W, w));
 		var h = Math.round(w / BG_ASPECT);
-		if (rec.key === key && rec.w === w && rec.h === h) return;
+		if (rec.name === name && rec.w === w && rec.h === h && rec.drawn) return;
 		if (rec.canvas.width !== w || rec.canvas.height !== h) {
 			rec.canvas.width = w;
 			rec.canvas.height = h;
 		}
-		rec.key = key;
+		var entry = arenaImage(name);
+		rec.name = name;
 		rec.w = w;
 		rec.h = h;
-		drawArena(rec, theme, hashStr(key));
+		rec.key = key;
+		drawArena(rec, entry);
+		rec.drawn = entry.ready;
 	});
 }
 
@@ -1222,9 +1157,25 @@ function draw(now) {
 		// Showdown's 2D slots. Doubles and FFA slots spread out from there.
 		var slotX = sp.slotCx;
 		if (srec.layout.full) {
-			slotX = sp.back
-				? FULL_NEAR_X + (sp.slotCx - SHOW_NEAR_X) * SLOT_SPREAD
-				: FULL_FAR_X + (sp.slotCx - SHOW_FAR_X) * SLOT_SPREAD;
+			// Doubles / FFA: Showdown stacks the 2D sprites of one side on the
+			// same spot, so the slot comes from the order of the side's sprites
+			// in the stage (a, b, ...): partners sit side by side around the
+			// near / far base slot.
+			var simgs = stage.querySelectorAll('img[src*="/sprites/"]');
+			var nNear = 0, nFar = 0, kNear = 0, kFar = 0, mi = 0, mf = 0;
+			for (var si = 0; si < simgs.length; si++) {
+				var sim = simgs[si];
+				var ssrc = sim.getAttribute('src') || '';
+				if (/(ani-back|gen5-back|back-shiny|trainers-back)/i.test(ssrc)) {
+					if (sim === sp.img) kNear = mi;
+					mi++; nNear++;
+				} else {
+					if (sim === sp.img) kFar = mf;
+					mf++; nFar++;
+				}
+			}
+			if (sp.back) slotX = FULL_NEAR_X + (kNear - (nNear - 1) / 2) * FULL_SLOT_STEP;
+			else slotX = FULL_FAR_X + (kFar - (nFar - 1) / 2) * FULL_SLOT_STEP;
 		}
 		if (sp.mixer) sp.mixer.update(dt);
 		// Size the model from its real height in metres (the pack is in

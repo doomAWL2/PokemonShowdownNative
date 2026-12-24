@@ -8,6 +8,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
@@ -123,9 +124,20 @@ if (fs.existsSync(packSrc)) {
 	console.log('Copied 3D battle sprite pack (' + fs.readdirSync(packSrc).length + ' files)');
 }
 
-// The battle arena is drawn in code (scripts/native-3d.js), so no arena
-// pictures are copied. Remove the old ones from an earlier build if present.
-fs.rmSync(path.join(client, 'native', 'arenas'), { recursive: true, force: true });
+// Battle arena pictures: the Pokémon Sword/Shield stadium screenshots
+// (vendor/arenas). scripts/native-3d.js picks one per battle and draws it
+// behind the 3D models.
+const arenaSrc = path.join(root, 'vendor', 'arenas');
+const arenaDest = path.join(client, 'native', 'arenas');
+if (fs.existsSync(arenaSrc)) {
+	fs.rmSync(arenaDest, { recursive: true, force: true });
+	fs.mkdirSync(arenaDest, { recursive: true });
+	for (const name of fs.readdirSync(arenaSrc)) {
+		if (!/\.(jpe?g|png|webp)$/i.test(name)) continue;
+		fs.copyFileSync(path.join(arenaSrc, name), path.join(arenaDest, name));
+	}
+	console.log('Copied battle arena pictures');
+}
 
 // Showdex (standalone build) ships under /showdex. It is Showdex v1.4.2
 // (AGPL-3.0): see vendor/showdex/README-native.md for the source and changes.
@@ -136,15 +148,21 @@ if (fs.existsSync(showdexSrc)) {
 	fs.cpSync(showdexSrc, showdexDest, { recursive: true });
 }
 
+// Cache token for the native scripts and styles: changes with every edit, so a
+// preview browser or CDN never serves an old copy.
+const assetToken = '2.0.0-' + crypto.createHash('sha1')
+	.update(['native-battle.js', 'native-3d.js', 'native-shell.js', 'native-ui.js', 'native-shell.css', 'native-ui.css']
+		.map((name) => fs.readFileSync(path.join(root, 'scripts', name))).join('')).digest('hex').slice(0, 8);
+
 let html = fs.readFileSync(path.join(client, 'index-new.html'), 'utf8');
 
 // 1. Theme stylesheets, after the client's own styles so they can override them.
 html = html.replace(
 	'<link rel="stylesheet" href="/style/teambuilder.css?" />',
 	'<link rel="stylesheet" href="/style/teambuilder.css?" />\n' +
-	'\t<link rel="stylesheet" href="/style/native-theme.css?" />\n' +
-	'\t<link rel="stylesheet" href="/style/native-shell.css?" />\n' +
-	'\t<link rel="stylesheet" href="/style/native-ui.css?" />'
+	'\t<link rel="stylesheet" href="/style/native-theme.css?v=' + assetToken + '" />\n' +
+	'\t<link rel="stylesheet" href="/style/native-shell.css?v=' + assetToken + '" />\n' +
+	'\t<link rel="stylesheet" href="/style/native-ui.css?v=' + assetToken + '" />'
 );
 
 // 1a. Import map for the bundled three.js module (3D battle sprites).
@@ -179,10 +197,10 @@ html = html.replace(
 	'</body></html>',
 	'\t<script defer src="/data/native-abilities.js"></script>\n' +
 	'\t<script defer src="/data/native-moves.js"></script>\n' +
-	'\t<script defer src="/native/native-battle.js"></script>\n' +
-	'\t<script defer src="/native/native-shell.js"></script>\n' +
-	'\t<script defer src="/native/native-ui.js"></script>\n' +
-	'\t<script defer src="/native/bootstrap.js"></script>\n\n</body></html>'
+	'\t<script defer src="/native/native-battle.js?v=' + assetToken + '"></script>\n' +
+	'\t<script defer src="/native/native-shell.js?v=' + assetToken + '"></script>\n' +
+	'\t<script defer src="/native/native-ui.js?v=' + assetToken + '"></script>\n' +
+	'\t<script defer src="/native/bootstrap.js?v=' + assetToken + '"></script>\n\n</body></html>'
 );
 
 fs.writeFileSync(path.join(client, 'index.html'), html);

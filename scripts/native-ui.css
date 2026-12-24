@@ -3315,7 +3315,7 @@ body.psn-battle-full .ps-room.psn-battle-active {
 	width: 100vw !important;
 	height: 100vh !important;
 	border: 0 !important;
-	background: radial-gradient(120% 95% at 50% 42%, #131d2b 0%, #070b10 78%) !important;
+	background: #070b10 !important;
 	overflow: hidden !important;
 	z-index: 20 !important;
 }
@@ -3335,21 +3335,33 @@ body.psn-battle-full .psn-battle-active .scrollable-battle-container > div:first
 	align-items: center;
 	justify-content: center;
 }
+/* The stage is scaled up to cover the window (see native-battle.js), so
+ * there are no black bars. */
 body.psn-battle-full .psn-battle-active .battle {
 	position: relative !important;
 	top: 0 !important;
 	left: 0 !important;
 	border: 0 !important;
-	background: #0a1018 !important;
+	background: #070b10 !important;
 	flex: 0 0 auto;
-	box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65);
+	transform-origin: center center !important;
+	box-shadow: none !important;
 }
 body.psn-battle-full .psn-battle-active .innerbattle {
-	background: #0a1018 !important;
+	background: #070b10 !important;
 }
 body.psn-battle-full .psn-battle-active .battle-log,
 body.psn-battle-full .psn-battle-active .chat-log-add,
 body.psn-battle-full .psn-battle-active .userlist {
+	display: none !important;
+}
+/* The classic in-stage UI is replaced by the window-space HUD (#psn-hud). */
+body.psn-battle-full .psn-battle-active .innerbattle .statbar,
+body.psn-battle-full .psn-battle-active .innerbattle > .leftbar,
+body.psn-battle-full .psn-battle-active .innerbattle > .rightbar,
+body.psn-battle-full .psn-battle-active .innerbattle .turn,
+body.psn-battle-full .psn-battle-active .innerbattle > .weather,
+body.psn-battle-full .psn-battle-active .innerbattle .messagebar {
 	display: none !important;
 }
 
@@ -3357,10 +3369,10 @@ body.psn-battle-full .psn-battle-active .userlist {
 #psn-battle-buttons {
 	display: none;
 	position: fixed;
-	left: 12px;
+	left: 14px;
 	top: 12px;
 	z-index: 70;
-	gap: 6px;
+	gap: 4px;
 }
 body.psn-battle-full #psn-battle-buttons {
 	display: flex;
@@ -3369,38 +3381,36 @@ body.psn-battle-full #psn-battle-buttons {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	width: 34px;
-	height: 34px;
+	width: 32px;
+	height: 32px;
 	padding: 0;
 	margin: 0;
-	color: #e8eef6;
-	background: rgba(9, 13, 19, 0.74);
-	border: 1px solid rgba(255, 255, 255, 0.18);
-	border-radius: 10px;
-	box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 6px 16px rgba(0, 0, 0, 0.3);
+	color: var(--ps-text-2, #c8d2dc);
+	background: var(--ps-panel, #151c23);
+	border: 1px solid var(--ps-border, #27323c);
+	border-radius: 0;
+	box-shadow: 0 2px 0 var(--ps-shadow, rgba(0, 0, 0, 0.35));
 	cursor: pointer;
-	-webkit-backdrop-filter: blur(6px);
-	backdrop-filter: blur(6px);
-	transition: background-color 130ms ease, border-color 130ms ease, transform 130ms ease, color 130ms ease;
+	transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
 }
 #psn-battle-buttons .psn-bb:hover {
-	background: rgba(30, 42, 58, 0.92);
-	border-color: rgba(255, 255, 255, 0.4);
-	transform: translateY(-1px);
+	background: var(--ps-surface-2, #1a222a);
+	border-color: var(--ps-accent, #c92a32);
+	color: var(--ps-text, #e7edf3);
 }
 #psn-battle-buttons .psn-bb:active {
-	transform: translateY(1px);
+	box-shadow: inset 0 2px 0 var(--ps-shadow, rgba(0, 0, 0, 0.35));
 }
 #psn-battle-buttons .psn-bb svg {
-	width: 18px;
-	height: 18px;
+	width: 17px;
+	height: 17px;
 	display: block;
 }
 body.psn-battle-full.psn-drawer-open #psn-bb-menu,
 body.psn-battle-full.psn-log-open #psn-bb-log {
-	background: #f2f6fb;
-	color: #101820;
-	border-color: #f2f6fb;
+	background: var(--ps-accent, #c92a32);
+	color: #ffffff;
+	border-color: var(--ps-accent, #c92a32);
 }
 .psn-battle-backdrop {
 	position: fixed;
@@ -3408,8 +3418,6 @@ body.psn-battle-full.psn-log-open #psn-bb-log {
 	z-index: 90;
 	display: none;
 	background: rgba(4, 7, 11, 0.55);
-	-webkit-backdrop-filter: blur(2px);
-	backdrop-filter: blur(2px);
 }
 body.psn-battle-full.psn-drawer-open .psn-battle-backdrop,
 body.psn-battle-full.psn-log-open .psn-battle-backdrop {
@@ -3439,7 +3447,7 @@ body.psn-battle-full.psn-log-open .psn-battle-active .battle-log {
 	height: 100vh !important;
 	z-index: 96 !important;
 	border: 0 !important;
-	border-left: 1px solid var(--ps-border, #24303c) !important;
+	border-left: 1px solid var(--ps-border, #27323c) !important;
 	box-shadow: -24px 0 60px rgba(0, 0, 0, 0.55) !important;
 	animation: psn-drawer-in-right 180ms cubic-bezier(0.2, 0.7, 0.3, 1);
 }
@@ -3452,450 +3460,384 @@ body.psn-battle-full.psn-log-open .psn-battle-active .battle-log {
 	to { transform: none; opacity: 1; }
 }
 
-/* --- Battle log / after-battle controls -------------------------- */
+/* --- Command deck: hidden, except the small Rematch bar at the end -- */
 body.psn-battle-full .psn-battle-active .battle-controls-container {
 	position: static !important;
 	width: 0 !important;
 	height: 0 !important;
 }
 body.psn-battle-full .psn-battle-active .battle-controls {
-	position: fixed !important;
-	left: 50% !important;
-	right: auto !important;
-	bottom: 12px !important;
-	top: auto !important;
-	width: auto !important;
-	max-width: min(74vw, 780px) !important;
-	padding: 8px 12px !important;
-	transform: translateX(-50%) !important;
-	z-index: 46 !important;
-	background: rgba(9, 13, 19, 0.86) !important;
-	border: 1px solid rgba(255, 255, 255, 0.12) !important;
-	border-radius: 14px !important;
-	box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5) !important;
-	-webkit-backdrop-filter: blur(6px);
-	backdrop-filter: blur(6px);
+	display: none !important;
 }
-body.psn-battle-full .psn-battle-active .battle-controls::before {
+body.psn-battle-full .psn-battle-active.psn-battle-ended .battle-controls {
+	display: flex !important;
+	position: absolute !important;
+	left: 50% !important;
+	top: 50% !important;
+	right: auto !important;
+	bottom: auto !important;
+	width: auto !important;
+	max-width: 86% !important;
+	transform: translate(-50%, -50%) !important;
+	margin: 0 !important;
+	padding: 6px 8px !important;
+	align-items: center;
+	gap: 4px;
+	background: var(--ps-panel, #151c23) !important;
+	border: 1px solid var(--ps-border, #27323c) !important;
+	border-top: 3px solid var(--ps-accent, #c92a32) !important;
+	border-radius: 0 !important;
+	box-shadow: none !important;
+	z-index: 40 !important;
+}
+body.psn-battle-full .psn-battle-active.psn-battle-ended .battle-controls::before {
 	display: none !important;
 	content: none !important;
 }
-body.psn-battle-full .psn-battle-active .battle-controls:not(:has(.button)) {
-	display: none !important;
-}
-
-/* --- Plates: the HP bars become white corner plates -------------- */
-body.psn-battle-full .psn-battle-active .innerbattle .statbar {
-	position: absolute !important;
-	box-sizing: border-box !important;
-	width: 248px !important;
+body.psn-battle-full .psn-battle-active.psn-battle-ended .battle-controls .button {
+	height: 22px !important;
 	min-height: 0 !important;
 	margin: 0 !important;
-	padding: 8px 14px 8px 14px !important;
-	background: linear-gradient(180deg, #ffffff 0%, #e9eef4 100%) !important;
-	border: 0 !important;
-	border-radius: 12px !important;
-	box-shadow: 0 3px 0 rgba(0, 0, 0, 0.32), 0 12px 26px rgba(0, 0, 0, 0.42) !important;
-	color: #172230 !important;
-	z-index: 34 !important;
-	transform: none !important;
+	padding: 0 9px !important;
+	font-size: 7.5pt !important;
+	line-height: 22px !important;
+	border-radius: 0 !important;
 }
-body.psn-battle-full .psn-battle-active .innerbattle .statbar.rstatbar {
-	left: 14px !important;
-	right: auto !important;
-	top: auto !important;
-	bottom: 14px !important;
+body.psn-battle-full .psn-battle-active.psn-battle-ended .battle-controls p,
+body.psn-battle-full .psn-battle-active.psn-battle-ended .battle-controls strong {
+	margin: 0 !important;
+	padding: 0 4px !important;
+	font-size: 8pt !important;
+	line-height: 1.2 !important;
 }
-body.psn-battle-full .psn-battle-active .innerbattle .statbar.lstatbar {
-	right: 14px !important;
-	left: auto !important;
-	top: 14px !important;
-	bottom: auto !important;
+
+/* 2D sprite fallbacks in the fullscreen stage: feet stay on the ground
+ * line when native-battle.js shrinks a big GIF. */
+body.psn-battle-full .psn-battle-active img.psn-2d-near,
+body.psn-battle-full .psn-battle-active img.psn-2d-far {
+	transform-origin: 50% 100% !important;
 }
-/* Doubles / FFA: extra plates stack up, and the ball rows move up with them. */
-body.psn-battle-full .psn-battle-active .innerbattle .statbar.rstatbar ~ .statbar.rstatbar {
-	bottom: 80px !important;
+
+/* --- Window-space HUD: HP panels, team pokéballs, trainer names --- */
+#psn-hud {
+	display: none;
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	pointer-events: none;
+	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif);
+	color: var(--ps-text, #e7edf3);
 }
-body.psn-battle-full .psn-battle-active .innerbattle .statbar.lstatbar ~ .statbar.lstatbar {
-	top: 80px !important;
+body.psn-battle-full #psn-hud {
+	display: block;
 }
-body.psn-battle-full .psn-battle-active .innerbattle:has(.statbar.rstatbar ~ .statbar.rstatbar) > .leftbar {
-	bottom: 142px !important;
+body.psn-battle-full #psn-hud button {
+	pointer-events: auto;
 }
-body.psn-battle-full .psn-battle-active .innerbattle:has(.statbar.lstatbar ~ .statbar.lstatbar) > .rightbar {
-	top: 142px !important;
+body.psn-battle-full #psn-hud .psn-hud-team,
+body.psn-battle-full #psn-hud .psn-hud-ball {
+	pointer-events: auto;
 }
-body.psn-battle-full .statbar strong {
-	display: flex !important;
-	align-items: baseline;
-	gap: 5px;
-	margin: 0 0 6px !important;
-	font-family: var(--ps-font-display, var(--ps-font, sans-serif)) !important;
-	font-size: 12pt !important;
-	font-weight: 800 !important;
-	line-height: 1.1 !important;
-	color: #172230 !important;
-	text-shadow: none !important;
-	text-align: left !important;
+
+/* Top strip: turn, weather and the latest battle message. */
+.psn-hud-top {
+	position: absolute;
+	left: 50%;
+	top: 12px;
+	transform: translateX(-50%);
+	display: flex;
+	align-items: stretch;
+	max-width: min(62vw, 760px);
+	background: var(--ps-panel, #151c23);
+	border: 1px solid var(--ps-border, #27323c);
+	border-top: 2px solid var(--ps-accent, #c92a32);
+	box-shadow: 0 2px 0 var(--ps-shadow, rgba(0, 0, 0, 0.35));
+	font-size: 8.5pt;
+	line-height: 1.3;
+}
+.psn-hud-top.is-empty {
+	display: none;
+}
+.psn-hud-turn {
+	flex: 0 0 auto;
+	padding: 5px 10px;
+	font-size: 7.5pt;
+	font-weight: 800;
+	letter-spacing: 0.09em;
+	text-transform: uppercase;
+	color: var(--ps-muted, #8b99a8);
+	white-space: nowrap;
+	border-right: 1px solid var(--ps-border, #27323c);
+}
+.psn-hud-turn:empty {
+	display: none;
+}
+.psn-hud-msg {
+	padding: 5px 12px;
+	font-weight: 700;
+	color: var(--ps-text, #e7edf3);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
-body.psn-battle-full .statbar.lstatbar strong {
-	justify-content: flex-end;
-	text-align: right !important;
-}
-body.psn-battle-full .statbar strong small {
-	font-family: inherit !important;
-	font-size: 8.5pt !important;
-	font-weight: 700 !important;
-	color: #5a6776 !important;
-	letter-spacing: 0.02em;
-}
-body.psn-battle-full .statbar strong .psn-sex {
-	font-style: normal;
-	font-weight: 800;
-	font-size: 10pt;
-}
-body.psn-battle-full .statbar strong .psn-sex.is-m {
-	color: #2b7bd6 !important;
-}
-body.psn-battle-full .statbar strong .psn-sex.is-f {
-	color: #e2557e !important;
-}
-body.psn-battle-full .statbar .hpbar {
-	position: relative !important;
-	box-sizing: border-box !important;
-	width: 151px !important;
-	height: 10px !important;
-	margin: 0 !important;
-	padding: 2px !important;
-	background: #1a2430 !important;
-	border: 0 !important;
-	border-radius: 999px !important;
-}
-body.psn-battle-full .statbar.lstatbar .hpbar {
-	margin-left: auto !important;
-}
-body.psn-battle-full .statbar .hpbar .prevhp {
-	box-sizing: border-box;
-	width: 100% !important;
-	height: 6px !important;
-	background: rgba(255, 255, 255, 0.1) !important;
-	border-radius: 999px !important;
-	overflow: hidden;
-}
-body.psn-battle-full .statbar .hpbar .prevhp-yellow {
-	background: rgba(245, 213, 56, 0.18) !important;
-}
-body.psn-battle-full .statbar .hpbar .prevhp-red {
-	background: rgba(238, 73, 40, 0.2) !important;
-}
-body.psn-battle-full .statbar .hpbar .hp {
-	box-sizing: border-box;
-	height: 6px !important;
-	border: 0 !important;
-	border-radius: 999px !important;
-	background: linear-gradient(180deg, #46d472, #1fa34d) !important;
-	transition: width 260ms ease-out;
-}
-body.psn-battle-full .statbar .hpbar .hp-yellow {
-	background: linear-gradient(180deg, #ffd95a, #d9a41c) !important;
-}
-body.psn-battle-full .statbar .hpbar .hp-red {
-	background: linear-gradient(180deg, #ff7a68, #d83a2c) !important;
-}
-body.psn-battle-full .statbar .hpbar .hptext {
-	position: absolute !important;
-	top: 50% !important;
-	right: -66px !important;
-	left: auto !important;
-	width: 58px !important;
-	height: auto !important;
-	padding: 0 !important;
-	transform: translateY(-50%);
-	background: transparent !important;
-	border-radius: 0 !important;
-	color: #172230 !important;
-	font-family: inherit !important;
-	font-size: 8.5pt !important;
-	font-weight: 800 !important;
-	line-height: 1 !important;
-	text-align: right !important;
-	text-shadow: none !important;
-	white-space: nowrap;
-	font-variant-numeric: tabular-nums;
-}
-body.psn-battle-full .statbar.lstatbar .hpbar .hptext {
-	right: auto !important;
-	left: -66px !important;
-	text-align: left !important;
-}
-body.psn-battle-full .statbar .hpbar .hptextborder {
-	display: none !important;
-}
-body.psn-battle-full .statbar .hpbar .status {
-	position: absolute !important;
-	top: 14px !important;
-	left: 0 !important;
-	right: auto !important;
-	width: auto !important;
-	height: auto !important;
-	min-height: 0 !important;
-	font-size: 7pt !important;
-	line-height: 1 !important;
-	white-space: nowrap;
-}
-body.psn-battle-full .statbar.lstatbar .hpbar .status {
-	left: auto !important;
-	right: 0 !important;
-}
-body.psn-battle-full .statbar:has(.status:not(:empty)) {
-	padding-bottom: 24px !important;
-}
-body.psn-battle-full .statbar.psn-bar-fainted {
-	filter: saturate(0.35) brightness(0.92);
+.psn-hud-msg:empty {
+	display: none;
 }
 
-/* --- Team pokéball rows + trainer name chips --------------------- */
-body.psn-battle-full .psn-battle-active .innerbattle > .leftbar,
-body.psn-battle-full .psn-battle-active .innerbattle > .rightbar {
-	position: absolute !important;
-	top: auto !important;
-	bottom: auto !important;
-	left: auto !important;
-	right: auto !important;
-	width: auto !important;
-	height: auto !important;
-	margin: 0 !important;
-	padding: 0 !important;
-	background: none !important;
-	-webkit-backdrop-filter: none !important;
-	backdrop-filter: none !important;
-	border: 0 !important;
-	box-shadow: none !important;
-	overflow: visible !important;
-	z-index: 33 !important;
-	color: #ffffff !important;
+/* Side columns: near (bottom left) and far (top right). */
+.psn-hud-side {
+	position: absolute;
+	left: 16px;
+	bottom: 16px;
+	display: flex;
+	flex-direction: column-reverse;
+	align-items: flex-start;
+	gap: 5px;
+	max-width: min(280px, 28vw);
 }
-body.psn-battle-full .psn-battle-active .innerbattle > .leftbar {
-	left: 14px !important;
-	bottom: 84px !important;
+.psn-hud-side.psn-hud-far {
+	left: auto;
+	right: 16px;
+	bottom: auto;
+	top: 16px;
+	flex-direction: column;
+	align-items: flex-end;
 }
-body.psn-battle-full .psn-battle-active .innerbattle > .rightbar {
-	right: 14px !important;
-	top: 84px !important;
+.psn-hud-mons {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	align-items: inherit;
 }
-body.psn-battle-full .psn-battle-active .innerbattle > .leftbar > .trainer,
-body.psn-battle-full .psn-battle-active .innerbattle > .rightbar > .trainer {
-	position: static !important;
-	display: flex !important;
-	flex-direction: row !important;
-	align-items: center !important;
-	justify-content: flex-start !important;
-	gap: 6px !important;
-	width: auto !important;
-	height: auto !important;
-	min-height: 0 !important;
-	margin: 0 !important;
-	padding: 0 !important;
-	overflow: visible !important;
-	text-align: left !important;
+.psn-hud-far .psn-hud-mons {
+	align-items: flex-end;
 }
-body.psn-battle-full .psn-battle-active .innerbattle > .rightbar > .trainer {
-	flex-direction: row-reverse !important;
+
+/* HP panel: flat dark panel with an accent edge, like the classic native
+ * statbar. */
+.psn-hp {
+	box-sizing: border-box;
+	width: 248px;
+	max-width: 100%;
+	padding: 7px 10px 7px 11px;
+	background: var(--ps-panel, #151c23);
+	background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(0, 0, 0, 0.14));
+	border: 1px solid var(--ps-border, #27323c);
+	border-left: 3px solid var(--ps-accent, #c92a32);
+	border-radius: 0;
+	box-shadow: 0 2px 0 var(--ps-shadow, rgba(0, 0, 0, 0.35));
 }
-body.psn-battle-full .psn-battle-active .innerbattle .trainer::before {
-	display: none !important;
-	content: none !important;
+.psn-hp.is-far {
+	padding: 7px 11px 7px 10px;
+	border-left: 1px solid var(--ps-border, #27323c);
+	border-right: 3px solid var(--ps-accent-2, #0e8c84);
 }
-body.psn-battle-full .psn-battle-active .innerbattle .trainer > .trainersprite,
-body.psn-battle-full .psn-battle-active .innerbattle .trainer > .badges {
-	display: none !important;
+.psn-hp-head {
+	display: flex;
+	align-items: baseline;
+	gap: 5px;
+	min-width: 0;
 }
-body.psn-battle-full .psn-battle-active .innerbattle .trainer > strong {
-	display: inline-flex !important;
+.psn-hp.is-far .psn-hp-head {
+	justify-content: flex-end;
+}
+.psn-hp-name {
+	order: 0;
+	flex: 0 1 auto;
+	font-family: var(--ps-font-display, var(--ps-font, sans-serif));
+	font-size: 11.5pt;
+	font-weight: 800;
+	line-height: 1.15;
+	color: var(--ps-text, #e7edf3);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.psn-hp.is-far .psn-hp-name {
+	text-align: right;
+}
+.psn-hp-sex {
+	order: 1;
+	font-style: normal;
+	font-weight: 800;
+	font-size: 9.5pt;
+	line-height: 1;
+}
+.psn-hp.is-far .psn-hp-sex {
+	order: -1;
+}
+.psn-hp-sex.is-m { color: #4c9bf0; }
+.psn-hp-sex.is-f { color: #ef6b93; }
+.psn-hp-lv {
+	order: 2;
+	margin-left: auto;
+	font-size: 8pt;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	color: var(--ps-muted, #8b99a8);
+	white-space: nowrap;
+}
+.psn-hp.is-far .psn-hp-lv {
+	order: -2;
+	margin-left: 0;
+}
+.psn-hp-bar {
+	position: relative;
+	height: 9px;
+	margin-top: 6px;
+	background: #0b1118;
+	border: 1px solid #1e2a36;
+	border-radius: 0;
+	overflow: hidden;
+}
+.psn-hp-bar span {
+	display: block;
+	height: 100%;
+}
+.psn-hp-bar.is-green span { background: linear-gradient(180deg, #4bd275, #22a550); }
+.psn-hp-bar.is-yellow span { background: linear-gradient(180deg, #ffd95a, #d9a41c); }
+.psn-hp-bar.is-red span { background: linear-gradient(180deg, #ff7a68, #d83a2c); }
+.psn-hp-foot {
+	display: flex;
 	align-items: center;
-	max-width: 120px !important;
-	margin: 0 !important;
-	padding: 4px 10px !important;
-	background: rgba(8, 12, 18, 0.74) !important;
-	border: 1px solid rgba(255, 255, 255, 0.18) !important;
-	border-radius: 999px !important;
-	color: #f2f6fb !important;
-	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif) !important;
-	font-size: 7.5pt !important;
-	font-weight: 800 !important;
-	letter-spacing: 0.03em !important;
-	line-height: 1.3 !important;
-	text-shadow: none !important;
-	white-space: nowrap !important;
-	overflow: hidden !important;
-	text-overflow: ellipsis !important;
+	justify-content: space-between;
+	gap: 8px;
+	margin-top: 4px;
+	min-height: 13px;
+}
+.psn-hp-num {
+	font-size: 8pt;
+	font-weight: 800;
+	letter-spacing: 0.02em;
+	color: var(--ps-text-2, #c8d2dc);
+	font-variant-numeric: tabular-nums;
+}
+.psn-hp-stat {
+	padding: 1px 5px;
+	font-size: 6.5pt;
+	font-weight: 800;
+	letter-spacing: 0.08em;
+	line-height: 1.25;
+	color: #ffffff;
+	background: #6b7788;
+	border-radius: 0;
+}
+.psn-hp-stat.is-brn { background: #c0532a; }
+.psn-hp-stat.is-par { background: #a08a22; }
+.psn-hp-stat.is-psn,
+.psn-hp-stat.is-tox { background: #7d3bb0; }
+.psn-hp-stat.is-slp { background: #5f6c86; }
+.psn-hp-stat.is-frz { background: #2f8fb0; }
+
+/* Team row: trainer name chip + pokéball tiles. */
+.psn-hud-team {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 5px;
+	background: var(--ps-panel, #151c23);
+	border: 1px solid var(--ps-border, #27323c);
+	box-shadow: 0 2px 0 var(--ps-shadow, rgba(0, 0, 0, 0.35));
+}
+.psn-hud-far .psn-hud-team {
+	flex-direction: row-reverse;
+}
+.psn-hud-trainer {
+	appearance: none;
+	-webkit-appearance: none;
+	margin: 0;
+	padding: 2px 8px;
+	height: 24px;
+	max-width: 116px;
+	font-family: inherit;
+	font-size: 8pt;
+	font-weight: 800;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--ps-text-2, #c8d2dc);
+	background: transparent;
+	border: 0;
+	border-right: 1px solid var(--ps-border, #27323c);
+	border-radius: 0;
 	cursor: help;
-	transition: background-color 130ms ease, border-color 130ms ease, transform 130ms ease;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
-body.psn-battle-full .psn-battle-active .innerbattle .trainer > strong:hover {
-	background: rgba(26, 38, 54, 0.92) !important;
-	border-color: rgba(255, 255, 255, 0.4) !important;
-	transform: translateY(-1px);
+.psn-hud-far .psn-hud-trainer {
+	border-right: 0;
+	border-left: 1px solid var(--ps-border, #27323c);
 }
-body.psn-battle-full .psn-battle-active .innerbattle .trainer > .teamicons {
-	display: flex !important;
-	flex-direction: row !important;
-	align-items: center !important;
-	gap: 3px !important;
-	width: auto !important;
-	height: auto !important;
-	margin: 0 !important;
-	padding: 0 !important;
-	border: 0 !important;
-	zoom: 1 !important;
+.psn-hud-trainer:hover {
+	color: var(--ps-accent, #c92a32);
 }
-body.psn-battle-full .psn-battle-active .innerbattle .trainer > .teamicons:empty {
-	display: none !important;
+.psn-hud-balls {
+	display: flex;
+	align-items: center;
+	gap: 2px;
 }
-body.psn-battle-full .psn-battle-active .innerbattle .teamicons .picon {
-	display: block !important;
-	float: none !important;
-	box-sizing: content-box !important;
-	width: 40px !important;
-	height: 30px !important;
-	margin: 0 !important;
-	padding: 0 !important;
-	zoom: 0.62;
-	background-color: rgba(8, 12, 18, 0.72) !important;
-	border: 1px solid rgba(255, 255, 255, 0.24) !important;
-	border-radius: 6px !important;
-	box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+.psn-hud-ball {
+	display: block;
+	flex: 0 0 auto;
+	width: 40px;
+	height: 30px;
+	zoom: 0.72;
+	background-repeat: no-repeat;
+	background-color: #0b1118;
+	border: 1px solid var(--ps-border-2, #3a4754);
+	border-radius: 0;
 	image-rendering: pixelated;
 	cursor: help;
-	transition: border-color 130ms ease, filter 130ms ease;
+	transition: border-color 110ms ease, filter 110ms ease;
 }
-body.psn-battle-full .psn-battle-active .innerbattle .teamicons .picon:hover {
-	border-color: #ffffff !important;
+.psn-hud-ball:hover {
+	border-color: var(--ps-accent, #c92a32);
 	filter: brightness(1.22);
-	z-index: 2;
 }
-body.psn-battle-full .psn-battle-active .innerbattle .teamicons .picon.psn-bpicon-off {
-	display: none !important;
-}
-/* Unrevealed slot: a clean pokéball tile instead of Showdown's tiny sheet icon. */
-body.psn-battle-full .psn-battle-active .innerbattle .teamicons .picon.psn-bpicon-unk {
+.psn-hud-ball.is-unk {
 	background-image: radial-gradient(circle at 50% 50%, #f5f7fa 0 16%, #131a24 17% 25%, rgba(0, 0, 0, 0) 26%), linear-gradient(180deg, #e5484d 0 43%, #10161f 44% 56%, #f2f5f9 57% 100%) !important;
 	background-size: 18px 18px !important;
 	background-position: center !important;
-	background-repeat: no-repeat !important;
-	background-color: rgba(8, 12, 18, 0.78) !important;
 }
 
-/* --- Turn, weather, message bar ---------------------------------- */
-body.psn-battle-full .psn-battle-active .innerbattle .turn {
-	position: absolute !important;
-	left: 92px !important;
-	top: 12px !important;
-	transform: none !important;
-	margin: 0 !important;
-	padding: 5px 12px !important;
-	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif) !important;
-	font-size: 7.5pt !important;
-	font-weight: 800 !important;
-	letter-spacing: 0.1em !important;
-	text-transform: uppercase !important;
-	line-height: 1.3 !important;
-	color: #eaf2fb !important;
-	background: rgba(8, 12, 18, 0.7) !important;
-	border: 1px solid rgba(255, 255, 255, 0.16) !important;
-	border-radius: 999px !important;
-	z-index: 32 !important;
-}
-body.psn-battle-full .psn-battle-active .innerbattle > .weather {
-	background: none !important;
-	pointer-events: none;
-}
-body.psn-battle-full .psn-battle-active .innerbattle > .weather em:empty {
+/* --- Move menu (Showdown overlay controls), classic deck look ---- */
+body.psn-battle-full .psn-battle-active:not(.psn-battle-deck-on) .overlay-controls {
 	display: none !important;
 }
-body.psn-battle-full .psn-battle-active .innerbattle > .weather em {
-	display: block;
-	width: fit-content;
-	margin: 16px auto 0 !important;
-	padding: 3px 12px;
-	text-align: center !important;
-	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif);
-	font-size: 7.5pt !important;
-	font-weight: 800;
-	letter-spacing: 0.1em;
-	text-transform: uppercase;
-	color: #eaf2fb !important;
-	text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85) !important;
-	background: rgba(8, 12, 18, 0.5);
-	border-radius: 999px;
-}
-body.psn-battle-full .psn-battle-active .innerbattle .messagebar {
-	position: absolute !important;
-	bottom: auto !important;
-	left: 50% !important;
-	right: auto !important;
-	top: 42px !important;
-	width: auto !important;
-	max-width: 44% !important;
-	margin: 0 !important;
-	transform: translateX(-50%) !important;
-	padding: 5px 14px 6px !important;
-	background: rgba(7, 11, 17, 0.66) !important;
-	border: 1px solid rgba(255, 255, 255, 0.1) !important;
-	border-radius: 10px !important;
-	color: #e9f0f8 !important;
-	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif) !important;
-	font-size: 9pt !important;
-	line-height: 1.35 !important;
-	text-align: center !important;
-	z-index: 32 !important;
-	-webkit-backdrop-filter: blur(4px);
-	backdrop-filter: blur(4px);
-}
-body.psn-battle-full .messagebar strong {
-	color: #ffffff !important;
-	font-size: 10pt !important;
-	font-weight: 800;
-}
-body.psn-battle-full .messagebar small {
-	color: #c8d4e2 !important;
-	font-size: 8pt !important;
-}
-
-/* --- 2D sprite fallbacks (Pokémon without a 3D model) ------------ */
-/* 2D sprites (no 3D model, or 3D off) get their translate from
- * scripts/native-battle.js, which stands them on the near / far ground
- * lines of the arena in the fullscreen slots. */
-
-/* --- Floating command deck (move buttons / switches / gimmicks) -- */
 body.psn-battle-full .psn-battle-active .overlay-controls {
 	position: fixed !important;
 	left: auto !important;
 	top: auto !important;
-	right: 2.2vh !important;
-	bottom: 2.2vh !important;
-	width: min(37vw, 440px) !important;
-	min-width: 260px !important;
+	right: 16px !important;
+	bottom: 16px !important;
+	box-sizing: border-box !important;
+	width: min(38vw, 460px) !important;
+	min-width: 300px !important;
 	height: auto !important;
-	z-index: 45 !important;
+	z-index: 65 !important;
 	display: flex !important;
 	flex-direction: column !important;
 	align-items: stretch !important;
-	gap: 6px !important;
+	gap: 5px !important;
+	margin: 0 !important;
+	padding: 8px !important;
 	pointer-events: none;
 	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif) !important;
+	background: var(--ps-panel, #151c23) !important;
+	border: 1px solid var(--ps-border, #27323c) !important;
+	border-top: 3px solid var(--ps-accent, #c92a32) !important;
+	border-radius: 0 !important;
+	box-shadow: 0 3px 0 var(--ps-shadow, rgba(0, 0, 0, 0.35)), 0 10px 28px rgba(0, 0, 0, 0.45) !important;
 }
-body.psn-battle-full .overlay-controls > * {
+body.psn-battle-full .psn-battle-active .overlay-controls > * {
 	pointer-events: auto;
 }
+/* Tabs (Battle / Switch): small flat text tabs. */
 body.psn-battle-full .overlay-controls .overlay-controls-list {
 	position: static !important;
 	display: flex !important;
-	justify-content: flex-end;
-	gap: 6px;
+	justify-content: flex-start;
+	gap: 0;
 	width: auto !important;
 	margin: 0 !important;
 	padding: 0 !important;
@@ -3913,88 +3855,58 @@ body.psn-battle-full .overlay-controls .overlay-controls-list .button {
 	align-items: center;
 	justify-content: center;
 	box-sizing: border-box;
-	height: 28px;
+	height: 24px;
 	min-width: 0 !important;
 	margin: 0 !important;
-	padding: 0 14px !important;
+	padding: 0 10px !important;
 	font-family: inherit !important;
 	font-size: 8pt !important;
 	font-weight: 800 !important;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
-	color: #cfd9e6 !important;
-	background: rgba(8, 12, 18, 0.64) !important;
-	border: 1px solid rgba(255, 255, 255, 0.16) !important;
-	border-radius: 999px !important;
+	color: var(--ps-muted, #8b99a8) !important;
+	background: transparent !important;
+	border: 0 !important;
+	border-bottom: 2px solid transparent !important;
+	border-radius: 0 !important;
+	box-shadow: none !important;
 	text-shadow: none;
 	cursor: pointer;
-	-webkit-backdrop-filter: blur(4px);
-	backdrop-filter: blur(4px);
-	transition: background-color 130ms ease, color 130ms ease, border-color 130ms ease, transform 130ms ease;
 }
 body.psn-battle-full .overlay-controls .overlay-controls-list .button:hover {
-	border-color: rgba(255, 255, 255, 0.4) !important;
-	color: #ffffff !important;
+	color: var(--ps-text, #e7edf3) !important;
 }
 body.psn-battle-full .overlay-controls .overlay-controls-list .button.cur {
-	background: #f2f6fb !important;
-	border-color: #f2f6fb !important;
-	color: #121a24 !important;
+	color: var(--ps-text, #e7edf3) !important;
+	border-bottom-color: var(--ps-accent, #c92a32) !important;
+	background: transparent !important;
 }
 body.psn-battle-full .overlay-controls .overlay-controls-list .button.disabled {
-	opacity: 0.45;
+	opacity: 0.4;
 	cursor: default;
 }
 body.psn-battle-full .overlay-controls .overlay-controls-list .button strong {
 	font-weight: 800;
 }
+/* Hide the "What will X do?" line, the Skip button and the big message. */
 body.psn-battle-full .overlay-controls .whatdo,
-body.psn-battle-full .overlay-controls .overlay-message {
-	margin: 0 !important;
-	padding: 6px 12px !important;
-	font-family: inherit !important;
-	font-size: 9pt !important;
-	line-height: 1.4 !important;
-	color: #f2f6fb !important;
-	text-align: right;
-	text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
-}
-body.psn-battle-full .overlay-controls .overlay-message {
-	position: static !important;
-	text-align: left;
-	background: rgba(8, 12, 18, 0.66);
-	border-radius: 10px;
-}
 body.psn-battle-full .overlay-controls .overlay-controls-skip {
+	display: none !important;
+}
+body.psn-battle-full .overlay-controls .overlay-message {
 	position: static !important;
-	display: flex;
-	justify-content: flex-end;
-	margin: 0;
-	padding: 0;
-}
-body.psn-battle-full .overlay-controls .overlay-controls-skip .button {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	height: 30px;
 	margin: 0 !important;
-	padding: 0 14px !important;
+	padding: 5px 8px !important;
 	font-family: inherit !important;
-	font-size: 8pt !important;
-	font-weight: 800 !important;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-	color: #dfe8f2 !important;
-	background: rgba(8, 12, 18, 0.66) !important;
-	border: 1px solid rgba(255, 255, 255, 0.16) !important;
-	border-radius: 999px !important;
+	font-size: 8.5pt !important;
+	line-height: 1.35 !important;
+	color: var(--ps-text, #e7edf3) !important;
+	text-align: left;
 	text-shadow: none;
-	cursor: pointer;
-	transition: background-color 130ms ease, border-color 130ms ease;
-}
-body.psn-battle-full .overlay-controls .overlay-controls-skip .button:hover {
-	background: rgba(26, 38, 54, 0.92) !important;
-	border-color: rgba(255, 255, 255, 0.4) !important;
+	background: var(--ps-surface-2, #1a222a) !important;
+	border: 1px solid var(--ps-border, #27323c) !important;
+	border-left: 3px solid var(--ps-accent, #c92a32) !important;
+	border-radius: 0 !important;
 }
 body.psn-battle-full .overlay-controls .movecontrols,
 body.psn-battle-full .overlay-controls .switchcontrols,
@@ -4012,12 +3924,12 @@ body.psn-battle-full .overlay-controls .teamcontrols {
 	box-shadow: none !important;
 }
 
-/* Moves: 2 x 2 grid of rounded, type-coloured buttons with PP */
+/* Moves: 2 x 2 grid of flat type-coloured tiles (classic deck style). */
 body.psn-battle-full .overlay-controls .movemenu {
 	position: static !important;
 	display: grid !important;
 	grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-	gap: 7px !important;
+	gap: 5px !important;
 	float: none !important;
 	width: auto !important;
 	margin: 0 !important;
@@ -4041,132 +3953,130 @@ body.psn-battle-full .overlay-controls .movebutton {
 	box-sizing: border-box !important;
 	width: auto !important;
 	min-width: 0 !important;
-	height: 50px !important;
-	min-height: 50px !important;
+	height: auto !important;
+	min-height: 56px !important;
 	margin: 0 !important;
-	padding: 0 62px 0 36px !important;
+	padding: 9px 10px 22px 12px !important;
 	overflow: hidden;
-	color: #ffffff !important;
-	font-family: inherit !important;
+	background-color: var(--ps-surface-2, #1a222a) !important;
+	background-image: linear-gradient(135deg, color-mix(in srgb, var(--mv-accent, #888888) 24%, transparent), transparent 72%) !important;
+	border: 1px solid var(--ps-border, #27323c) !important;
+	border-left: 5px solid var(--mv-accent, var(--ps-border-2, #3a4754)) !important;
+	border-radius: 0 !important;
+	box-shadow: 0 2px 0 var(--ps-shadow, rgba(0, 0, 0, 0.35)) !important;
+	color: var(--ps-text, #e7edf3) !important;
+	font-family: var(--ps-font-display, var(--ps-font, sans-serif)) !important;
 	font-size: 10pt !important;
 	font-weight: 700 !important;
-	line-height: 50px !important;
+	line-height: 1.25 !important;
 	letter-spacing: 0.01em !important;
 	text-align: left !important;
-	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55) !important;
+	text-shadow: none !important;
 	white-space: nowrap;
 	text-overflow: ellipsis;
-	background: linear-gradient(100deg, color-mix(in srgb, var(--mv) 80%, #0d1219) 0%, color-mix(in srgb, var(--mv) 46%, #0d1219) 100%) !important;
-	border: 0 !important;
-	border-radius: 12px !important;
-	box-shadow: 0 2px 0 rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 6px 16px rgba(0, 0, 0, 0.3) !important;
+	clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
 	cursor: pointer;
-	transition: transform 130ms cubic-bezier(0.2, 0.7, 0.3, 1), filter 130ms ease, box-shadow 130ms ease;
+	transition: background-color 90ms ease, border-color 90ms ease, transform 90ms ease;
 }
 body.psn-battle-full .overlay-controls .movebutton br {
 	display: none !important;
 }
 body.psn-battle-full .overlay-controls .movebutton:hover {
-	filter: brightness(1.14) saturate(1.06);
+	background-color: var(--ps-surface-3, #222d38) !important;
+	border-color: var(--mv-accent, var(--ps-border-2, #3a4754)) !important;
+	border-left-color: var(--mv-accent, var(--ps-accent, #c92a32)) !important;
 	transform: translateY(-1px);
-	box-shadow: 0 3px 0 rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 10px 22px rgba(0, 0, 0, 0.4) !important;
 }
-body.psn-battle-full .overlay-controls .movebutton:active {
-	transform: translateY(1px) scale(0.994);
-	filter: brightness(0.96);
+body.psn-battle-full .overlay-controls .movebutton:active,
+body.psn-battle-full .overlay-controls .movebutton.pressed {
+	transform: translateY(1px);
+	box-shadow: inset 0 2px 0 var(--ps-shadow, rgba(0, 0, 0, 0.35)) !important;
 }
 body.psn-battle-full .overlay-controls .movebutton.disabled,
 body.psn-battle-full .overlay-controls .movebutton:disabled {
-	background: rgba(16, 22, 31, 0.72) !important;
-	color: #8d99a8 !important;
+	background-image: none !important;
+	border-color: var(--ps-border, #27323c) !important;
+	border-left-color: var(--ps-border, #27323c) !important;
+	color: var(--ps-faint, #5f6d7c) !important;
 	box-shadow: none !important;
-	opacity: 0.72;
-	cursor: default;
+	opacity: 0.62;
 	transform: none;
-	filter: none;
-}
-body.psn-battle-full .overlay-controls .movebutton.disabled small.type,
-body.psn-battle-full .overlay-controls .movebutton:disabled small.type {
-	display: none !important;
+	cursor: default;
 }
 body.psn-battle-full .overlay-controls .movebutton small {
-	font-family: inherit !important;
+	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif) !important;
+	font-size: 7.5pt !important;
+	font-weight: 700 !important;
+	letter-spacing: 0.08em !important;
+	text-transform: uppercase;
+	text-shadow: none !important;
 }
 body.psn-battle-full .overlay-controls .movebutton small.type {
 	position: absolute !important;
-	left: 9px !important;
-	top: 50% !important;
-	bottom: auto !important;
-	width: 20px !important;
-	height: 20px !important;
+	left: 12px !important;
+	top: auto !important;
+	bottom: 7px !important;
+	width: auto !important;
+	height: auto !important;
 	margin: 0 !important;
 	padding: 0 !important;
-	transform: translateY(-50%);
-	overflow: hidden;
-	font-size: 0 !important;
-	line-height: 0 !important;
-	color: transparent !important;
-	background: var(--mv) !important;
-	border: 2px solid rgba(255, 255, 255, 0.55) !important;
-	border-radius: 50% !important;
-	box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.22);
+	transform: none;
+	font-size: 7.5pt !important;
+	line-height: 1.2 !important;
+	color: var(--mv-accent, var(--ps-muted, #8b99a8)) !important;
+	background: none !important;
+	border: 0 !important;
 }
 body.psn-battle-full .overlay-controls .movebutton small.pp {
 	position: absolute !important;
-	right: 8px !important;
-	top: 50% !important;
-	bottom: auto !important;
-	display: inline-block;
-	box-sizing: border-box;
-	min-width: 44px;
-	transform: translateY(-50%);
+	right: 10px !important;
+	top: auto !important;
+	bottom: 7px !important;
+	min-width: 0 !important;
 	margin: 0 !important;
-	padding: 4px 8px !important;
-	background: rgba(6, 10, 16, 0.62);
-	border-radius: 8px;
-	color: #f0f5fa !important;
+	padding: 0 !important;
+	transform: none;
 	font-size: 7.5pt !important;
-	font-weight: 700 !important;
-	letter-spacing: 0.02em !important;
 	line-height: 1.2 !important;
-	text-align: center;
+	color: var(--ps-muted, #8b99a8) !important;
+	background: none !important;
 	font-variant-numeric: tabular-nums;
 }
 /* Showdown puts the type name in the class (type-Fire, type-Water, ...),
  * so match the class without case. */
-body.psn-battle-full .overlay-controls .movebutton[class*="type-normal" i] { --mv: #9fa19f; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-fighting" i] { --mv: #e0702a; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-flying" i] { --mv: #7fa8e0; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-poison" i] { --mv: #9141cb; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-ground" i] { --mv: #b0763c; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-rock" i] { --mv: #afa981; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-bug" i] { --mv: #91a119; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-ghost" i] { --mv: #704170; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-steel" i] { --mv: #60a1b8; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-fire" i] { --mv: #e62829; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-water" i] { --mv: #2980ef; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-grass" i] { --mv: #3fa129; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-electric" i] { --mv: #e0ab00; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-psychic" i] { --mv: #ef4179; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-ice" i] { --mv: #3dcef3; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-dragon" i] { --mv: #5060e1; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-dark" i] { --mv: #624d4e; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-fairy" i] { --mv: #ef70ef; }
-body.psn-battle-full .overlay-controls .movebutton[class*="type-stellar" i] { --mv: #40b5a5; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-normal" i] { --mv-accent: #9fa19f; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-fighting" i] { --mv-accent: #e0702a; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-flying" i] { --mv-accent: #7fa8e0; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-poison" i] { --mv-accent: #9141cb; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-ground" i] { --mv-accent: #b0763c; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-rock" i] { --mv-accent: #afa981; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-bug" i] { --mv-accent: #91a119; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-ghost" i] { --mv-accent: #704170; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-steel" i] { --mv-accent: #60a1b8; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-fire" i] { --mv-accent: #e62829; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-water" i] { --mv-accent: #2980ef; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-grass" i] { --mv-accent: #3fa129; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-electric" i] { --mv-accent: #e0ab00; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-psychic" i] { --mv-accent: #ef4179; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-ice" i] { --mv-accent: #3dcef3; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-dragon" i] { --mv-accent: #5060e1; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-dark" i] { --mv-accent: #624d4e; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-fairy" i] { --mv-accent: #ef70ef; }
+body.psn-battle-full .overlay-controls .movebutton[class*="type-stellar" i] { --mv-accent: #40b5a5; }
 
-/* Gimmick buttons (Dynamax, Mega, Z-Power, Tera, Ultra Burst): whatever
- * Showdown offers for the format is shown, as round toggle pills. */
+/* Gimmick toggles (Dynamax, Mega, Z-Power, Tera, Ultra Burst): flat
+ * angular buttons, red when switched on. */
 body.psn-battle-full .overlay-controls .megaevo-box {
 	position: static !important;
 	display: flex !important;
 	flex-wrap: wrap;
-	justify-content: flex-end;
-	gap: 7px !important;
+	justify-content: flex-start;
+	gap: 5px !important;
 	float: none !important;
 	width: auto !important;
 	margin: 0 !important;
 	padding: 0 !important;
-	text-align: right !important;
+	text-align: left !important;
 	background: none !important;
 	border: 0 !important;
 }
@@ -4174,60 +4084,60 @@ body.psn-battle-full .overlay-controls .megaevo {
 	position: relative;
 	display: inline-flex !important;
 	align-items: center;
-	gap: 7px;
+	gap: 6px;
 	margin: 0 !important;
-	padding: 8px 15px 8px 12px !important;
+	padding: 5px 10px !important;
 	font-family: inherit !important;
-	font-size: 8.5pt !important;
+	font-size: 8pt !important;
 	font-weight: 800 !important;
-	letter-spacing: 0.04em !important;
+	letter-spacing: 0.05em !important;
+	text-transform: uppercase;
 	line-height: 1.2 !important;
-	color: #ffffff !important;
-	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5) !important;
+	color: var(--ps-text, #e7edf3) !important;
+	text-shadow: none !important;
 	cursor: pointer;
-	background: linear-gradient(180deg, #2a3646, #172230) !important;
-	border: 1px solid rgba(255, 255, 255, 0.22) !important;
-	border-radius: 999px !important;
-	box-shadow: 0 2px 0 rgba(0, 0, 0, 0.4), 0 6px 16px rgba(0, 0, 0, 0.3) !important;
-	transition: transform 130ms ease, filter 130ms ease, background 130ms ease, border-color 130ms ease, box-shadow 130ms ease;
+	background: var(--ps-surface-2, #1a222a) !important;
+	border: 1px solid var(--ps-border, #27323c) !important;
+	border-left: 3px solid var(--ps-border-2, #3a4754) !important;
+	border-radius: 0 !important;
+	box-shadow: 0 2px 0 var(--ps-shadow, rgba(0, 0, 0, 0.35)) !important;
+	transition: background-color 90ms ease, border-color 90ms ease, transform 90ms ease;
 }
 body.psn-battle-full .overlay-controls .megaevo::before {
 	content: "";
-	width: 9px;
-	height: 9px;
+	width: 7px;
+	height: 7px;
 	flex: 0 0 auto;
-	border-radius: 50%;
-	background: rgba(255, 255, 255, 0.35);
-	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.4);
-	transition: background-color 130ms ease, box-shadow 130ms ease;
+	background: var(--ps-border-2, #3a4754);
+	transition: background-color 90ms ease;
 }
 body.psn-battle-full .overlay-controls .megaevo:hover {
-	filter: brightness(1.16);
-	transform: translateY(-1px);
+	background: var(--ps-surface-3, #222d38) !important;
+	border-color: var(--ps-border-2, #3a4754) !important;
+}
+body.psn-battle-full .overlay-controls .megaevo.cur {
+	background: var(--ps-accent, #c92a32) !important;
+	border-color: var(--ps-accent, #c92a32) !important;
+	border-left-color: #ffd7da !important;
+	color: #ffffff !important;
+}
+body.psn-battle-full .overlay-controls .megaevo.cur::before {
+	background: #ffffff;
 }
 body.psn-battle-full .overlay-controls .megaevo input {
 	display: none !important;
 }
 body.psn-battle-full .overlay-controls .megaevo img {
-	height: 14px;
+	height: 13px;
 	vertical-align: middle;
 }
-body.psn-battle-full .overlay-controls .megaevo.cur {
-	background: linear-gradient(180deg, #ff6474, #c41f34) !important;
-	border-color: #ffb3bd !important;
-	box-shadow: 0 0 0 3px rgba(255, 90, 110, 0.28), 0 2px 0 rgba(0, 0, 0, 0.4) !important;
-}
-body.psn-battle-full .overlay-controls .megaevo.cur::before {
-	background: #ffffff;
-	box-shadow: 0 0 8px #ffffff;
-}
 
-/* Switch / target / team preview lists inside the deck */
+/* Switch list: flat sprite cards, like the classic deck. */
 body.psn-battle-full .overlay-controls .switchmenu {
 	position: static !important;
 	display: grid !important;
-	grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-	gap: 6px !important;
+	grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+	gap: 5px !important;
 	float: none !important;
 	width: auto !important;
 	margin: 0 !important;
@@ -4249,92 +4159,130 @@ body.psn-battle-full .overlay-controls .switchmenu button {
 	float: none !important;
 	width: auto !important;
 	min-width: 0 !important;
-	height: 46px !important;
+	height: 44px !important;
+	min-height: 44px !important;
 	margin: 0 !important;
-	padding: 6px 8px 6px 44px !important;
+	padding: 6px 6px 11px 43px !important;
 	overflow: hidden;
 	white-space: nowrap;
 	text-overflow: ellipsis;
 	text-align: left !important;
 	font-family: inherit !important;
-	font-size: 8.5pt !important;
+	font-size: 8pt !important;
 	font-weight: 700 !important;
 	line-height: 1.7 !important;
-	color: #f2f6fb !important;
-	background: rgba(10, 15, 22, 0.84) !important;
-	border: 1px solid rgba(255, 255, 255, 0.16) !important;
-	border-radius: 10px !important;
-	box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35) !important;
+	color: var(--ps-text, #e7edf3) !important;
+	background: var(--ps-surface-2, #1a222a) !important;
+	background-image: none !important;
+	border: 1px solid var(--ps-border, #27323c) !important;
+	border-left: 3px solid var(--ps-accent-2, #0e8c84) !important;
+	border-radius: 0 !important;
+	box-shadow: 0 2px 0 var(--ps-shadow, rgba(0, 0, 0, 0.35)) !important;
 	text-shadow: none !important;
 	cursor: pointer;
-	transition: background-color 130ms ease, border-color 130ms ease, transform 130ms ease;
+	transition: background-color 90ms ease, border-color 90ms ease;
 }
 body.psn-battle-full .overlay-controls .switchmenu button:hover {
-	background: rgba(30, 42, 58, 0.94) !important;
-	border-color: rgba(255, 255, 255, 0.4) !important;
-	transform: translateY(-1px);
+	background: var(--ps-surface-3, #222d38) !important;
+	border-color: var(--ps-border-2, #3a4754) !important;
+	border-left-color: var(--ps-accent-2, #0e8c84) !important;
+	color: var(--ps-text, #e7edf3) !important;
 }
 body.psn-battle-full .overlay-controls .switchmenu button.disabled,
 body.psn-battle-full .overlay-controls .switchmenu button:disabled {
-	opacity: 0.45;
+	background: var(--ps-surface-2, #1a222a) !important;
+	border-color: var(--ps-border, #27323c) !important;
+	border-left-color: var(--ps-border, #27323c) !important;
+	color: var(--ps-faint, #5f6d7c) !important;
+	box-shadow: none !important;
+	opacity: 0.6;
 	cursor: default;
-	transform: none;
 }
 body.psn-battle-full .overlay-controls .switchmenu button .picon {
 	position: absolute !important;
-	left: 3px !important;
+	left: 2px !important;
 	top: 50% !important;
 	float: none !important;
 	margin: 0 !important;
-	transform: translateY(-50%) scale(0.8);
+	transform: translateY(-50%) scale(0.86);
 	transform-origin: left center;
 	opacity: 1 !important;
 	pointer-events: none;
 }
 body.psn-battle-full .overlay-controls .switchmenu button .hpbar {
 	position: absolute !important;
-	left: 44px !important;
-	right: 8px !important;
+	left: 43px !important;
+	right: 7px !important;
 	bottom: 6px !important;
 	width: auto !important;
 	height: 3px !important;
 	border: 0 !important;
-	border-radius: 999px !important;
-	background: rgba(255, 255, 255, 0.12) !important;
+	border-radius: 0 !important;
+	background: var(--ps-surface-3, #222d38) !important;
 	opacity: 1 !important;
 }
 body.psn-battle-full .overlay-controls .switchmenu button .hpbar span {
 	display: block;
 	height: 3px !important;
-	border: 0 !important;
-	border-radius: 999px !important;
-	background: #35c463;
 	max-width: 100% !important;
+	border: 0 !important;
+	border-radius: 0 !important;
+	background: #23b36b;
 }
 body.psn-battle-full .overlay-controls .switchmenu button .hpbar-yellow span {
-	background: #e6b52c;
+	background: #d9a91f;
 }
 body.psn-battle-full .overlay-controls .switchmenu button .hpbar-red span {
-	background: #e8524a;
+	background: #e5484d;
 }
 body.psn-battle-full .overlay-controls .switchmenu button .status {
 	right: 5px !important;
-	bottom: 12px !important;
-	border: 0 !important;
-	border-radius: 0 !important;
+	bottom: 11px !important;
 	width: 6px !important;
 	height: 6px !important;
+	border: 0 !important;
+	border-radius: 0 !important;
 }
 body.psn-battle-full .overlay-controls .movewarning {
 	margin: 0;
-	padding: 5px 10px;
+	padding: 5px 8px;
 	font-size: 8pt;
 	font-style: normal;
 	font-weight: 700;
-	text-align: right;
+	text-align: left;
 	color: #ffd27a;
-	background: rgba(8, 12, 18, 0.66);
-	border-radius: 10px;
+	background: var(--ps-surface-2, #1a222a);
+	border-left: 3px solid #d9a91f;
+	border-radius: 0;
+}
+
+/* Target picker / team preview buttons: flat list rows. */
+body.psn-battle-full .overlay-controls .targetcontrols .button,
+body.psn-battle-full .overlay-controls .teamcontrols .button {
+	display: block !important;
+	box-sizing: border-box;
+	width: 100% !important;
+	height: 34px !important;
+	margin: 0 0 4px !important;
+	padding: 0 10px !important;
+	text-align: left !important;
+	font-family: inherit !important;
+	font-size: 9pt !important;
+	font-weight: 700 !important;
+	line-height: 34px !important;
+	color: var(--ps-text, #e7edf3) !important;
+	background: var(--ps-surface-2, #1a222a) !important;
+	border: 1px solid var(--ps-border, #27323c) !important;
+	border-left: 3px solid var(--ps-accent-2, #0e8c84) !important;
+	border-radius: 0 !important;
+	box-shadow: 0 2px 0 var(--ps-shadow, rgba(0, 0, 0, 0.35)) !important;
+	text-shadow: none !important;
+	cursor: pointer;
+}
+body.psn-battle-full .overlay-controls .targetcontrols .button:hover,
+body.psn-battle-full .overlay-controls .teamcontrols .button:hover {
+	background: var(--ps-surface-3, #222d38) !important;
+	border-color: var(--ps-border-2, #3a4754) !important;
 }
 
 /* --- Hover popups: team pokéballs and trainer avatars ------------- */
@@ -4345,25 +4293,24 @@ body.psn-battle-full .overlay-controls .movewarning {
 	box-sizing: border-box;
 	min-width: 264px;
 	max-width: 344px;
-	padding: 14px 16px 15px;
-	background: linear-gradient(180deg, #131c28 0%, #0b1119 100%);
-	border: 1px solid rgba(255, 255, 255, 0.16);
-	border-radius: 16px;
-	box-shadow: 0 22px 52px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-	color: #eaf1f9;
+	padding: 12px 14px 13px;
+	background: var(--ps-panel, #151c23);
+	border: 1px solid var(--ps-border-2, #3a4754);
+	border-top: 3px solid var(--ps-accent, #c92a32);
+	border-radius: 0;
+	box-shadow: 0 3px 0 var(--ps-shadow, rgba(0, 0, 0, 0.35)), 0 16px 36px rgba(0, 0, 0, 0.55);
+	color: var(--ps-text, #e7edf3);
 	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif);
-	font-size: 11pt;
+	font-size: 10pt;
 	line-height: 1.3;
 	text-align: left;
 	pointer-events: none;
 	visibility: hidden;
 	opacity: 0;
-	transform: translateY(4px) scale(0.98);
-	transition: opacity 130ms ease, transform 130ms cubic-bezier(0.2, 0.7, 0.3, 1);
+	transition: opacity 110ms ease;
 }
 .psn-bpop.is-on {
 	opacity: 1;
-	transform: none;
 }
 .psn-bpop-head {
 	display: flex;
@@ -4371,8 +4318,8 @@ body.psn-battle-full .overlay-controls .movewarning {
 	gap: 10px;
 }
 .psn-bpop-sprite {
-	width: 66px;
-	height: 66px;
+	width: 64px;
+	height: 64px;
 	flex: 0 0 auto;
 	object-fit: contain;
 	filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.45));
@@ -4381,34 +4328,34 @@ body.psn-battle-full .overlay-controls .movewarning {
 	image-rendering: pixelated;
 }
 .psn-bpop-ball {
-	width: 50px;
-	height: 50px;
+	width: 46px;
+	height: 46px;
 	flex: 0 0 auto;
 	border-radius: 50%;
 	background: radial-gradient(circle at 50% 50%, #f5f7fa 0 17%, #1b2431 18% 25%, transparent 26%), linear-gradient(180deg, #e5484d 0 46%, #10161f 47% 53%, #f2f5f9 54% 100%);
 	border: 2px solid #0d1219;
-	box-shadow: 0 3px 0 rgba(0, 0, 0, 0.4);
 }
 .psn-bpop-title {
 	min-width: 0;
 	flex: 1 1 auto;
 }
 .psn-bpop-name {
-	font-size: 13.5pt;
+	font-family: var(--ps-font-display, var(--ps-font, sans-serif));
+	font-size: 13pt;
 	font-weight: 800;
 	line-height: 1.15;
-	color: #ffffff;
+	color: var(--ps-text, #e7edf3);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 .psn-bpop-sub {
 	margin-top: 2px;
-	font-size: 8.5pt;
+	font-size: 8pt;
 	font-weight: 700;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
-	color: #8fa0b4;
+	color: var(--ps-muted, #8b99a8);
 }
 .psn-bpop-types {
 	display: flex;
@@ -4418,11 +4365,11 @@ body.psn-battle-full .overlay-controls .movewarning {
 }
 .psn-bpop-tag {
 	display: inline-block;
-	padding: 3px 9px;
-	border-radius: 999px;
+	padding: 2px 7px;
+	border-radius: 0;
 	background: var(--t, #6b7684);
 	color: #ffffff;
-	font-size: 7.5pt;
+	font-size: 7pt;
 	font-weight: 800;
 	letter-spacing: 0.05em;
 	text-transform: uppercase;
@@ -4432,50 +4379,50 @@ body.psn-battle-full .overlay-controls .movewarning {
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	margin-top: 9px;
+	margin-top: 8px;
 }
 .psn-bpop-bar {
 	flex: 1 1 auto;
-	height: 8px;
-	background: rgba(255, 255, 255, 0.1);
-	border-radius: 999px;
+	height: 7px;
+	background: #0b1118;
+	border: 1px solid #1e2a36;
+	border-radius: 0;
 	overflow: hidden;
 }
 .psn-bpop-bar span {
 	display: block;
 	height: 100%;
-	border-radius: 999px;
 }
 .psn-bpop-hptext {
 	flex: 0 0 auto;
-	font-size: 9.5pt;
+	font-size: 9pt;
 	font-weight: 800;
 	font-variant-numeric: tabular-nums;
-	color: #ffffff;
+	color: var(--ps-text, #e7edf3);
 	white-space: nowrap;
 }
 .psn-bpop-hptext small {
-	color: #8fa0b4;
+	color: var(--ps-muted, #8b99a8);
 	font-weight: 700;
 }
 .psn-bpop-row {
 	display: flex;
 	justify-content: space-between;
 	gap: 10px;
-	margin-top: 9px;
-	padding-top: 9px;
-	border-top: 1px solid rgba(255, 255, 255, 0.09);
-	font-size: 9.5pt;
+	margin-top: 8px;
+	padding-top: 8px;
+	border-top: 1px solid var(--ps-border, #27323c);
+	font-size: 9pt;
 }
 .psn-bpop-row span {
-	color: #8fa0b4;
+	color: var(--ps-muted, #8b99a8);
 	font-weight: 700;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
-	font-size: 8pt;
+	font-size: 7.5pt;
 }
 .psn-bpop-row b {
-	color: #ffffff;
+	color: var(--ps-text, #e7edf3);
 	font-weight: 700;
 	text-align: right;
 }
@@ -4491,15 +4438,15 @@ body.psn-battle-full .overlay-controls .movewarning {
 .psn-bpop .psn-sex.is-m { color: #4c9bf0; }
 .psn-bpop .psn-sex.is-f { color: #ff6b93; }
 .psn-bpop-trainer .psn-bpop-avatar {
-	width: 76px;
-	height: 76px;
+	width: 72px;
+	height: 72px;
 	flex: 0 0 auto;
 	object-fit: contain;
 	object-position: center bottom;
 	image-rendering: pixelated;
-	background: rgba(255, 255, 255, 0.07);
-	border: 1px solid rgba(255, 255, 255, 0.18);
-	border-radius: 10px;
+	background: var(--ps-surface-2, #1a222a);
+	border: 1px solid var(--ps-border-2, #3a4754);
+	border-radius: 0;
 }
 
 /* --- Reduced motion ---------------------------------------------- */
@@ -4507,131 +4454,10 @@ body.psn-reduce-motion.psn-battle-full .overlay-controls .movebutton,
 body.psn-reduce-motion.psn-battle-full .overlay-controls .megaevo,
 body.psn-reduce-motion.psn-battle-full .overlay-controls .switchmenu button,
 body.psn-reduce-motion.psn-battle-full #psn-battle-buttons .psn-bb,
-body.psn-reduce-motion.psn-battle-full .trainer > strong,
+body.psn-reduce-motion.psn-battle-full #psn-hud .psn-hud-ball,
 body.psn-reduce-motion .psn-bpop,
 body.psn-reduce-motion.psn-battle-full.psn-drawer-open #header.header-vertical,
 body.psn-reduce-motion.psn-battle-full.psn-log-open .psn-battle-active .battle-log {
 	transition: none !important;
 	animation: none !important;
-}
-body.psn-reduce-motion .psn-battle-full .statbar .hpbar .hp {
-	transition: none !important;
-}
-
-/* The stage is scaled with transform: scale(), so keep it centred on itself. */
-body.psn-battle-full .psn-battle-active .battle {
-	transform-origin: center center !important;
-}
-
-/* The command deck is fixed to the window (real screen pixels), not inside
- * the scaled stage. The replay controls live inside the scaled stage, so
- * their sizes are in stage layout pixels. */
-body.psn-battle-full .psn-battle-active .overlay-controls {
-	position: fixed !important;
-	left: auto !important;
-	top: auto !important;
-	right: 2.4vh !important;
-	bottom: 2.4vh !important;
-	width: min(36vw, 470px) !important;
-	min-width: 300px !important;
-	gap: 7px !important;
-}
-body.psn-battle-full .overlay-controls .overlay-controls-list .button {
-	height: 30px;
-	padding: 0 15px !important;
-	font-size: 8pt !important;
-}
-body.psn-battle-full .overlay-controls .whatdo,
-body.psn-battle-full .overlay-controls .overlay-message {
-	padding: 6px 12px !important;
-	font-size: 9pt !important;
-}
-body.psn-battle-full .overlay-controls .movemenu {
-	gap: 8px !important;
-}
-body.psn-battle-full .overlay-controls .movebutton {
-	height: 54px !important;
-	min-height: 54px !important;
-	line-height: 54px !important;
-	padding: 0 64px 0 38px !important;
-	font-size: 10pt !important;
-	border-radius: 13px !important;
-}
-body.psn-battle-full .overlay-controls .movebutton small.type {
-	width: 22px !important;
-	height: 22px !important;
-	left: 10px !important;
-}
-body.psn-battle-full .overlay-controls .movebutton small.pp {
-	right: 8px !important;
-	min-width: 44px;
-	padding: 4px 7px !important;
-	font-size: 7.5pt !important;
-	border-radius: 8px;
-}
-body.psn-battle-full .overlay-controls .megaevo {
-	gap: 7px;
-	padding: 8px 16px 8px 12px !important;
-	font-size: 9pt !important;
-}
-body.psn-battle-full .overlay-controls .megaevo::before {
-	width: 10px;
-	height: 10px;
-}
-body.psn-battle-full .overlay-controls .megaevo img {
-	height: 15px;
-}
-body.psn-battle-full .overlay-controls .overlay-controls-skip .button {
-	height: 30px;
-	padding: 0 14px !important;
-	font-size: 8pt !important;
-}
-body.psn-battle-full .overlay-controls .switchmenu {
-	gap: 7px !important;
-}
-body.psn-battle-full .overlay-controls .switchmenu button {
-	height: 50px !important;
-	padding: 6px 8px 6px 48px !important;
-	font-size: 9pt !important;
-	line-height: 1.6 !important;
-	border-radius: 11px !important;
-}
-body.psn-battle-full .overlay-controls .switchmenu button .picon {
-	left: 4px !important;
-	transform: translateY(-50%) scale(0.86) !important;
-}
-body.psn-battle-full .overlay-controls .switchmenu button .hpbar {
-	left: 48px !important;
-	right: 8px !important;
-	bottom: 8px !important;
-}
-body.psn-battle-full .overlay-controls .movewarning {
-	padding: 5px 10px;
-	font-size: 8pt;
-}
-body.psn-battle-full .psn-battle-active .battle-controls {
-	position: absolute !important;
-	left: 50% !important;
-	right: auto !important;
-	top: auto !important;
-	bottom: 10px !important;
-	width: auto !important;
-	max-width: 70% !important;
-	padding: 6px 9px !important;
-	border-radius: 12px !important;
-	transform: translateX(-50%) !important;
-}
-body.psn-battle-full .psn-battle-active .battle-controls .button {
-	height: 22px !important;
-	min-height: 0 !important;
-	padding: 0 8px !important;
-	font-size: 7pt !important;
-	line-height: 22px !important;
-}
-body.psn-battle-full .psn-battle-active .battle-controls p,
-body.psn-battle-full .psn-battle-active .battle-controls strong {
-	margin: 0 !important;
-	padding: 0 4px !important;
-	font-size: 7.5pt !important;
-	line-height: 1.2 !important;
 }

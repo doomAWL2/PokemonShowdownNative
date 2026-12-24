@@ -1,13 +1,19 @@
 // Pokémon Showdown! native battle UI (v2.0.0).
 // ----------------------------------------------------------------
-// Turns the battle room into a fullscreen battle screen:
-//   - the stage fills the window. The app sidebar becomes a small button
-//     that opens the rooms/menu drawer over the battle, and the battle chat
-//     column is gone (the battle log opens in a drawer instead);
-//   - the HP bars become white plates in the corners of the field, the team
-//     icons become pokéball rows above the plates, and the move buttons (and
-//     the gimmick buttons Showdown offers for the format: Dynamax, Mega, Z,
-//     Tera, ...) float over the bottom-right of the arena;
+// Turns the battle room into a fullscreen battle screen that fills the
+// window:
+//   - the stage is scaled to cover the whole window (no black bars). The app
+//     sidebar becomes a small button that opens the rooms/menu drawer over
+//     the battle, and the battle chat column is gone (the battle log opens
+//     in a drawer instead);
+//   - the HP bars, team pokéball rows and trainer names are a window-space
+//     HUD (scripts/native-ui.css): flat, dark, angular panels like the
+//     classic native battle UI. Opponent on the top right, player on the
+//     bottom left. Doubles: one HP panel per active Pokémon, stacked;
+//   - the move menu (Showdown's overlay controls) is restyled to look like
+//     the classic command deck: flat type-coloured move tiles, gimmick
+//     buttons (Dynamax, Mega, Z, Tera, ...), the Switch list. Everything
+//     else (replay command deck, skip button, "what will X do?") is hidden;
 //   - hovering a pokéball shows the Pokémon in it (when revealed) with its
 //     HP, status and types; hovering a trainer name shows the trainer avatar;
 //   - Pokémon without a 3D model (and 2D sprites when 3D sprites are off)
@@ -15,14 +21,20 @@
 //     working in the new layout.
 // The battle layout itself comes from Showdown's own layout function
 // (PS.chooseBattleLayout), which is wrapped here in fullscreen mode so the
-// stage grows to fit the whole window. Everything is progressive: if an
-// element is missing, nothing breaks.
+// stage covers the whole window. Everything is progressive: if an element
+// is missing, nothing breaks.
 (function () {
 	'use strict';
 
 	var SETTINGS_KEY = 'psn_native_settings';
 	var SPRITE_BASE = 'https://play.pokemonshowdown.com/sprites/';
 	var TICK_MS = 140;
+	// Stage layout pixels of the 640x360 battle stage (same as native-3d.js).
+	var GIF_NEAR_X = 218;
+	var GIF_FAR_X = 438;
+	var GIF_NEAR_Y = 279;
+	var GIF_FAR_Y = 196;
+	var GIF_SLOT_STEP = 108; // doubles: distance between partners (native-3d.js FULL_SLOT_STEP)
 
 	var ICON_MENU = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 4.5h13M2.5 9h13M2.5 13.5h13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 	var ICON_LOG = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 3.5h11v11h-11z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 6.6h6M6 9h6M6 11.4h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
@@ -45,7 +57,6 @@
 	var drawerOpen = false;
 	var logOpen = false;
 	var hover = { el: null, kind: '' };
-	var lastHoverHide = 0;
 
 	function esc(text) {
 		return String(text == null ? '' : text).replace(/[&<>"']/g, function (c) {
@@ -88,7 +99,10 @@
 			if (fullMode()) {
 				var vw = document.documentElement.clientWidth || window.innerWidth || 1280;
 				var vh = document.documentElement.clientHeight || window.innerHeight || 720;
-				var scale = Math.min(vw / 640, vh / 360);
+				// Cover the window: the stage is never smaller than the window,
+				// so there are no black bars. The 640x360 stage keeps its aspect,
+				// the middle slots and the arena stay in view.
+				var scale = Math.max(vw / 640, vh / 360);
 				if (!(scale > 0.2)) scale = 0.2;
 				return {
 					layout: 'side-by-side',
@@ -128,8 +142,20 @@
 		return null;
 	}
 
+	function roomBattle(room) {
+		try {
+			if (!room || !window.PS || !PS.rooms) return null;
+			var ro = PS.rooms[room.id.slice(5)];
+			return ro && ro.battle ? ro.battle : null;
+		} catch (e) { return null; }
+	}
+
+	function activeBattle() {
+		return roomBattle(activeRoom || document.querySelector('.ps-room.psn-battle-active'));
+	}
+
 	/* ------------------------------------------------------------------ */
-	/* Chrome: menu / log buttons, backdrop, hover popup                   */
+	/* Chrome: menu / log buttons, backdrop, hover popup, HUD              */
 	/* ------------------------------------------------------------------ */
 
 	function ensureChrome() {
@@ -150,6 +176,16 @@
 		pop.className = 'psn-bpop';
 		pop.setAttribute('aria-hidden', 'true');
 		document.body.appendChild(pop);
+		var hud = document.createElement('div');
+		hud.id = 'psn-hud';
+		hud.innerHTML =
+			'<div class="psn-hud-top is-empty" id="psn-hud-top">' +
+				'<span class="psn-hud-turn" id="psn-hud-turn"></span>' +
+				'<span class="psn-hud-msg" id="psn-hud-msg"></span>' +
+			'</div>' +
+			'<div class="psn-hud-side psn-hud-near" id="psn-hud-near"></div>' +
+			'<div class="psn-hud-side psn-hud-far" id="psn-hud-far"></div>';
+		document.body.appendChild(hud);
 		root.querySelector('#psn-bb-menu').addEventListener('click', function (ev) {
 			ev.preventDefault();
 			toggleDrawer('drawer');
@@ -161,7 +197,15 @@
 		backdrop.addEventListener('mousedown', function () {
 			closeDrawers();
 		});
-		chrome = { root: root, backdrop: backdrop, pop: pop };
+		chrome = {
+			root: root, backdrop: backdrop, pop: pop, hud: hud,
+			near: hud.querySelector('#psn-hud-near'),
+			far: hud.querySelector('#psn-hud-far'),
+			top: hud.querySelector('#psn-hud-top'),
+			turn: hud.querySelector('#psn-hud-turn'),
+			msg: hud.querySelector('#psn-hud-msg'),
+			sig: { near: '', far: '', turn: '', msg: '' },
+		};
 		return chrome;
 	}
 
@@ -231,13 +275,6 @@
 	/* Hover cards: team pokéballs and trainer names                       */
 	/* ------------------------------------------------------------------ */
 
-	function battleContext(el) {
-		var room = el.closest && el.closest('.ps-room[id^="room-battle-"]');
-		if (!room || !window.PS || !PS.rooms) return null;
-		var ro = PS.rooms[room.id.slice(5)];
-		return ro && ro.battle ? ro.battle : null;
-	}
-
 	function dexOf(battle) {
 		try {
 			if (battle && battle.dex && battle.dex.species) return battle.dex;
@@ -253,20 +290,18 @@
 		return '<span class="psn-bpop-tag" style="--t:' + color + '">' + esc(name) + '</span>';
 	}
 
-	function teamCardHtml(picon) {
-		var tip = picon.getAttribute('data-psn-tip') || picon.getAttribute('data-tooltip') || '';
+	function teamCardHtml(tile) {
+		var tip = tile.getAttribute('data-psn-tip') || '';
 		// Showdown adds a suffix for Illusion (pokemon|0|0|illusion).
 		var m = /^pokemon\|(\d+)\|(\d+)(?:\|.*)?$/.exec(tip);
-		var bg = '';
-		try { bg = window.getComputedStyle(picon).backgroundImage || ''; } catch (e) {}
-		if (!m || /pokeball/.test(bg)) {
+		if (!m) {
 			return '<div class="psn-bpop-head">' +
 				'<span class="psn-bpop-ball" aria-hidden="true"></span>' +
 				'<div class="psn-bpop-title"><div class="psn-bpop-name">Unrevealed Pok&eacute;mon</div>' +
 				'<div class="psn-bpop-sub">Not revealed yet</div></div>' +
 				'</div>';
 		}
-		var battle = battleContext(picon);
+		var battle = activeBattle();
 		if (!battle) return '';
 		var side = battle.sides && battle.sides[+m[1]];
 		var poke = side && side.pokemon && side.pokemon[+m[2]];
@@ -304,23 +339,24 @@
 		return html;
 	}
 
-	function trainerCardHtml(el) {
-		var trainer = el.closest('.trainer');
-		if (!trainer) return '';
-		var name = (el.textContent || '').trim() || 'Trainer';
-		var sp = trainer.querySelector('.trainersprite');
+	function trainerCardHtml(chip) {
+		var name = chip.getAttribute('data-name') || (chip.textContent || '').trim() || 'Trainer';
+		var left = chip.getAttribute('data-side') !== '1';
 		var url = '';
-		if (sp) {
-			var bg = '';
-			try { bg = window.getComputedStyle(sp).backgroundImage || ''; } catch (e) {}
-			if (!bg && sp.style) bg = sp.style.backgroundImage || '';
-			var mm = /url\(["']?([^"')]+)["']?\)/.exec(bg || '');
-			if (mm && mm[1] && mm[1].indexOf('about:blank') < 0) url = mm[1];
+		var room = activeRoom;
+		if (room) {
+			var sp = room.querySelector((left ? '.leftbar' : '.rightbar') + ' .trainersprite');
+			if (sp) {
+				var bg = '';
+				try { bg = window.getComputedStyle(sp).backgroundImage || ''; } catch (e) {}
+				if (!bg && sp.style) bg = sp.style.backgroundImage || '';
+				var mm = /url\(["']?([^"')]+)["']?\)/.exec(bg || '');
+				if (mm && mm[1] && mm[1].indexOf('about:blank') < 0) url = mm[1];
+			}
 		}
-		var left = !!el.closest('.leftbar');
 		var sub;
 		try {
-			var battle = battleContext(el);
+			var battle = activeBattle();
 			var side = battle && battle.sides && battle.sides[left ? 0 : 1];
 			sub = side && side.n ? side.n + ' Pok\u00e9mon' : '';
 			if (left) sub = 'You' + (sub ? ' \u00b7 ' + sub : '');
@@ -337,18 +373,18 @@
 		var t = ev.target;
 		if (!t || !t.closest) return;
 		if (t.closest('#psn-battle-buttons, #psn-battle-pop, #psn-battle-backdrop')) return;
-		var picon = t.closest('.innerbattle .teamicons .picon');
-		if (picon) {
-			if (hover.el === picon) return;
-			var html = teamCardHtml(picon);
-			if (html) showPop(html, picon, 'team');
+		var ball = t.closest('#psn-hud .psn-hud-ball');
+		if (ball) {
+			if (hover.el === ball) return;
+			var html = teamCardHtml(ball);
+			if (html) showPop(html, ball, 'team');
 			return;
 		}
-		var strong = t.closest('.innerbattle .trainer > strong');
-		if (strong) {
-			if (hover.el === strong) return;
-			var h2 = trainerCardHtml(strong);
-			if (h2) showPop(h2, strong, 'trainer');
+		var chip = t.closest('#psn-hud .psn-hud-trainer');
+		if (chip) {
+			if (hover.el === chip) return;
+			var h2 = trainerCardHtml(chip);
+			if (h2) showPop(h2, chip, 'trainer');
 			return;
 		}
 		if (hover.el && hover.el.contains && hover.el.contains(t)) return;
@@ -359,8 +395,7 @@
 		if (!hover.el) return;
 		var rel = ev.relatedTarget;
 		if (rel && hover.el.contains && hover.el.contains(rel)) return;
-		if (rel && rel.closest && rel.closest('.innerbattle .teamicons .picon, .innerbattle .trainer > strong')) return;
-		// pointer left the anchor: hide (next mouseover shows the next card)
+		if (rel && rel.closest && rel.closest('#psn-hud .psn-hud-ball, #psn-hud .psn-hud-trainer')) return;
 		hidePop();
 	}
 
@@ -371,22 +406,145 @@
 	window.addEventListener('resize', function () { if (hover.el) hidePop(); }, true);
 
 	/* ------------------------------------------------------------------ */
+	/* HUD: HP panels, team pokéballs, trainer names, turn / message       */
+	/* ------------------------------------------------------------------ */
+
+	function spacedText(el) {
+		if (!el) return '';
+		var out = [];
+		(function walk(n) {
+			for (var c = n.firstChild; c; c = c.nextSibling) {
+				if (c.nodeType === 3) {
+					var t = c.nodeValue.replace(/\s+/g, ' ').trim();
+					if (t) out.push(t);
+				} else if (c.nodeType === 1) {
+					walk(c);
+				}
+			}
+		})(el);
+		return out.join(' ').replace(/\s+/g, ' ').replace(/\s+([!?.,:;])/g, '$1').replace(/\(\s+/g, '(').trim();
+	}
+
+	function hpPanelHtml(poke, side) {
+		var hp = typeof poke.hp === 'number' ? poke.hp : 0;
+		var max = poke.maxhp || 0;
+		var pct = max ? Math.max(0, Math.min(100, Math.round(hp * 100 / max))) : 0;
+		var cls = pct > 50 ? 'is-green' : pct > 20 ? 'is-yellow' : 'is-red';
+		var status = poke.status ? String(poke.status).toLowerCase() : '';
+		var name = poke.name || poke.speciesForme || '';
+		var sex = poke.gender === 'M' ? '<i class="psn-hp-sex is-m">\u2642</i>' : poke.gender === 'F' ? '<i class="psn-hp-sex is-f">\u2640</i>' : '';
+		var lv = poke.level ? '<span class="psn-hp-lv">Lv.' + esc(poke.level) + '</span>' : '';
+		return '<div class="psn-hp ' + (side === 'near' ? 'is-near' : 'is-far') + '">' +
+			'<div class="psn-hp-head"><span class="psn-hp-name">' + esc(name) + '</span>' + sex + lv + '</div>' +
+			'<div class="psn-hp-bar ' + cls + '"><span style="width:' + pct + '%"></span></div>' +
+			'<div class="psn-hp-foot"><span class="psn-hp-num">' + esc(hp) + '/' + esc(max) + '</span>' +
+			(status ? '<span class="psn-hp-stat is-' + esc(status) + '">' + esc(status.toUpperCase()) + '</span>' : '') +
+			'</div></div>';
+	}
+
+	function ballHtml(ic) {
+		var tip = ic.getAttribute('data-tooltip') || '';
+		var cs = null;
+		try { cs = window.getComputedStyle(ic); } catch (e) {}
+		var bgImg = cs ? (cs.backgroundImage || '') : '';
+		var bgPos = cs ? (cs.backgroundPosition || '') : '';
+		var known = !!tip;
+		var unk = !known && /pokeball/.test(bgImg);
+		if (!known && !unk) return '';
+		if (unk) return '<span class="psn-hud-ball is-unk"></span>';
+		return '<span class="psn-hud-ball" data-psn-tip="' + esc(tip) + '" style="background-image:' + esc(bgImg) + ';background-position:' + esc(bgPos) + '"></span>';
+	}
+
+	function sideHudHtml(inner, sideSel, battle, sideIdx, sideKind) {
+		var panels = '';
+		var side = battle ? (sideKind === 'near' ? (battle.nearSide || battle.sides[sideIdx]) : (battle.farSide || battle.sides[sideIdx])) : null;
+		var actives = (side && side.active) || [];
+		for (var i = 0; i < actives.length; i++) {
+			var p = actives[i];
+			if (!p) continue;
+			var max = p.maxhp || 0;
+			var hp = typeof p.hp === 'number' ? p.hp : 0;
+			if (p.fainted || (max > 0 && hp <= 0)) continue;
+			panels += hpPanelHtml(p, sideKind);
+		}
+		var trainerEl = inner.querySelector(sideSel + ' .trainer > strong');
+		var name = trainerEl ? (trainerEl.textContent || '').trim() : ((side && side.name) || (sideKind === 'near' ? 'You' : 'Opponent'));
+		name = name.replace(/\s*\([^)]*\)\s*$/, '') || name;
+		var balls = '';
+		var icons = inner.querySelectorAll(sideSel + ' .teamicons .picon');
+		for (var k = 0; k < icons.length; k++) balls += ballHtml(icons[k]);
+		var chip = '<button type="button" class="psn-hud-trainer" data-side="' + sideIdx + '" data-name="' + esc(name) + '">' + esc(name) + '</button>';
+		var team = sideKind === 'near'
+			? chip + (balls ? '<div class="psn-hud-balls">' + balls + '</div>' : '')
+			: (balls ? '<div class="psn-hud-balls">' + balls + '</div>' : '') + chip;
+		return { sig: panels + '|' + team, html: '<div class="psn-hud-mons">' + panels + '</div><div class="psn-hud-team">' + team + '</div>' };
+	}
+
+	function setHtml(c, key, el, sig, html) {
+		if (c.sig[key] === sig) return;
+		c.sig[key] = sig;
+		el.innerHTML = html;
+	}
+
+	function syncHud(room, inner, battle) {
+		var c = chrome;
+		if (!c) return;
+		var near = sideHudHtml(inner, '.leftbar', battle, 0, 'near');
+		var far = sideHudHtml(inner, '.rightbar', battle, 1, 'far');
+		setHtml(c, 'near', c.near, near.sig, near.html);
+		setHtml(c, 'far', c.far, far.sig, far.html);
+		// Turn + weather + message strip.
+		var turnEl = inner.querySelector('.turn');
+		var wxEl = inner.querySelector('.weather');
+		var msgEl = inner.querySelector('.messagebar');
+		var turnTxt = turnEl ? (turnEl.textContent || '').trim() : '';
+		var wxTxt = wxEl ? (wxEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+		var msgTxt = spacedText(msgEl);
+		var chipTxt = [turnTxt, wxTxt].filter(Boolean).join(' \u00b7 ');
+		if (c.sig.turn !== chipTxt) {
+			c.sig.turn = chipTxt;
+			c.turn.textContent = chipTxt;
+		}
+		if (c.sig.msg !== msgTxt) {
+			c.sig.msg = msgTxt;
+			c.msg.textContent = msgTxt;
+		}
+		c.top.classList.toggle('is-empty', !chipTxt && !msgTxt);
+		// Only show the move menu panel when it has a move, switch or target list.
+		var oc = room.querySelector('.overlay-controls');
+		var deckOn = !!(oc && oc.querySelector('.overlay-controls-list .move-button, .movemenu .movebutton, .switchmenu button, .targetcontrols .button, .teamcontrols .button'));
+		if (room.classList.contains('psn-battle-deck-on') !== deckOn) room.classList.toggle('psn-battle-deck-on', deckOn);
+		// After the battle Showdown adds Rematch / Home buttons to the replay
+		// deck; show only that small bar, never the replay controls.
+		var ended = !!(battle && battle.ended) && !!(room.querySelector('.battle-controls [data-cmd="/rematch"], .battle-controls [data-cmd="/playagain"], .battle-controls [data-cmd="/challenge"]'));
+		if (room.classList.contains('psn-battle-ended') !== ended) room.classList.toggle('psn-battle-ended', ended);
+	}
+
+	/* ------------------------------------------------------------------ */
 	/* Battle room sync                                                    */
 	/* ------------------------------------------------------------------ */
 
 	// 2D sprite fallback (Pokémon without a 3D model, or 3D sprites off):
 	// stand the GIF on the near / far ground line of the fullscreen stage, in
-	// the near (200) / far (470) slot. The sprite's own base position is
-	// latched so Showdown move animations (which move left / top) still play
-	// around the slot; a lasting move (doubles slot change) is followed after
-	// two seconds.
+	// the near / far slot (same numbers as native-3d.js). The sprite's own
+	// base position is latched so Showdown move animations (which move left /
+	// top) still play around the slot; a lasting move (doubles slot change)
+	// is followed after two seconds.
 	function syncSprites(inner) {
 		var imgs = inner.querySelectorAll('img[src*="/sprites/"]');
 		var full = fullMode();
+		var nearRe = /(ani-back|gen5-back|back-shiny|trainers-back)/i;
+		var nNear = 0, nFar = 0;
+		for (var c = 0; c < imgs.length; c++) {
+			if (nearRe.test(imgs[c].getAttribute('src') || '')) nNear++; else nFar++;
+		}
+		var seenNear = 0, seenFar = 0;
 		for (var i = 0; i < imgs.length; i++) {
 			var img = imgs[i];
 			var src = img.getAttribute('src') || '';
-			var near = /(ani-back|gen5-back|back-shiny|trainers-back)/i.test(src);
+			var near = nearRe.test(src);
+			var sideCount = near ? nNear : nFar;
+			var slotIdx = near ? seenNear++ : seenFar++;
 			var want = near ? 'psn-2d-near' : 'psn-2d-far';
 			if (!img.classList.contains(want)) {
 				img.classList.remove('psn-2d-near');
@@ -411,86 +569,18 @@
 			} else if (base.moveAt) {
 				base.moveAt = 0;
 			}
-			var dx = (near ? 200 : 470) - base.cx;
-			var dy = (near ? 262 : 186) - base.bot;
-			var tf = 'translate(' + Math.round(dx) + 'px,' + Math.round(dy) + 'px)';
+			// Doubles / FFA: partners stand side by side (Showdown stacks their
+			// 2D sprites), and big GIFs are shrunk to the 3D model size so they
+			// do not hide each other.
+			var slotX = (near ? GIF_NEAR_X : GIF_FAR_X) + (slotIdx - (sideCount - 1) / 2) * GIF_SLOT_STEP;
+			var dx = slotX - base.cx;
+			var dy = (near ? GIF_NEAR_Y : GIF_FAR_Y) - base.bot;
+			var maxH = (near ? (sideCount > 1 ? 0.40 : 0.46) : (sideCount > 1 ? 0.31 : 0.36)) * 360;
+			var maxW = (near ? (sideCount > 1 ? 0.44 : 0.56) : (sideCount > 1 ? 0.30 : 0.40)) * 360;
+			var k = Math.min(1, maxH / oh, maxW / ow);
+			var kTxt = k < 0.995 ? ' scale(' + Math.round(k * 1000) / 1000 + ')' : '';
+			var tf = 'translate(' + Math.round(dx) + 'px,' + Math.round(dy) + 'px)' + kTxt;
 			if (img.style.transform !== tf) img.style.transform = tf;
-		}
-	}
-
-	function syncTeamIcons(inner) {
-		var icons = inner.querySelectorAll('.teamicons .picon');
-		for (var i = 0; i < icons.length; i++) {
-			var ic = icons[i];
-			if (!ic.classList.contains('psn-bpicon')) ic.classList.add('psn-bpicon');
-			if (ic.hasAttribute('data-tooltip')) {
-				ic.setAttribute('data-psn-tip', ic.getAttribute('data-tooltip'));
-				ic.removeAttribute('data-tooltip');
-			}
-			if (ic.classList.contains('has-tooltip')) ic.classList.remove('has-tooltip');
-			// No tooltip: the slot is unrevealed (Showdown draws a tiny ball
-			// from its sheet) or empty (short team). Give it a clear pokéball
-			// tile or hide it.
-			var known = !!ic.getAttribute('data-psn-tip');
-			var bg = '';
-			try { bg = window.getComputedStyle(ic).backgroundImage || ''; } catch (e) {}
-			var unk = !known && /pokeball/.test(bg);
-			var off = !known && !unk;
-			if (ic.classList.contains('psn-bpicon-unk') !== unk) ic.classList.toggle('psn-bpicon-unk', unk);
-			if (ic.classList.contains('psn-bpicon-off') !== off) ic.classList.toggle('psn-bpicon-off', off);
-		}
-	}
-
-	function syncPlates(inner, battle) {
-		var bars = inner.querySelectorAll('.statbar');
-		var nearIdx = 0, farIdx = 0;
-		for (var i = 0; i < bars.length; i++) {
-			var bar = bars[i];
-			if (bar.style.display === 'none') continue;
-			var isNear = bar.classList.contains('rstatbar');
-			var idx = isNear ? nearIdx++ : farIdx++;
-			var side = isNear ? battle.nearSide : battle.farSide;
-			var poke = null;
-			try { poke = side && side.active && side.active[idx] || null; } catch (e) {}
-			var strong = bar.querySelector('strong');
-			if (!strong || !poke) continue;
-			// Drop Showdown's own gender glyph / icon and keep one styled chip
-			// (♂ / ♀) between the name and the level.
-			var kids = strong.childNodes;
-			for (var k = kids.length - 1; k >= 0; k--) {
-				var node = kids[k];
-				if (node.nodeType === 3) {
-					var clean = node.nodeValue.replace(/[\u2642\u2640\u26b2]/g, '');
-					if (clean !== node.nodeValue) node.nodeValue = clean;
-				} else if (node.nodeType === 1 && node.nodeName !== 'SMALL' && !node.classList.contains('psn-sex')) {
-					strong.removeChild(node);
-				}
-			}
-			var small = strong.querySelector('small');
-			if (small) {
-				var lv = poke.level ? 'Lv.' + poke.level : '';
-				if (lv && small.textContent !== lv) small.textContent = lv;
-			}
-			var sex = strong.querySelector('.psn-sex');
-			var g = poke.gender === 'M' ? '\u2642' : poke.gender === 'F' ? '\u2640' : '';
-			var wantCls = g ? 'psn-sex ' + (poke.gender === 'M' ? 'is-m' : 'is-f') : '';
-			if (g) {
-				if (!sex) {
-					sex = document.createElement('i');
-					if (small) strong.insertBefore(sex, small);
-					else strong.appendChild(sex);
-				}
-				if (sex.textContent !== g) sex.textContent = g;
-				if (sex.className !== wantCls) sex.className = wantCls;
-			} else if (sex && sex.parentNode) {
-				sex.parentNode.removeChild(sex);
-			}
-			var hptext = bar.querySelector('.hptext');
-			if (hptext && typeof poke.hp === 'number' && poke.maxhp) {
-				var txt = poke.hp + '/' + poke.maxhp;
-				if (hptext.textContent !== txt) hptext.textContent = txt;
-			}
-			bar.classList.toggle('psn-bar-fainted', !!poke.fainted || poke.hp === 0);
 		}
 	}
 
@@ -513,7 +603,7 @@
 			ro.__psnAutoReq = ro.request;
 			return;
 		}
-		if (btn.classList.contains('disabled') || !btn.getClientRects().length) return;
+		if (btn.classList.contains('disabled') || btn.hasAttribute('disabled')) return;
 		ro.__psnAutoReq = ro.request;
 		try { btn.click(); } catch (e) {}
 	}
@@ -522,10 +612,9 @@
 		var inner = room.querySelector('.innerbattle');
 		if (!inner) return;
 		syncSprites(inner);
-		syncTeamIcons(inner);
 		var ro = window.PS && PS.rooms && PS.rooms[room.id.slice(5)];
 		var battle = ro && ro.battle;
-		if (battle) syncPlates(inner, battle);
+		syncHud(room, inner, battle);
 		syncOverlay(room, ro);
 	}
 
@@ -539,9 +628,10 @@
 		if (!body) return;
 		var room = activeBattleRoom();
 		if (room !== activeRoom) {
-			if (activeRoom) activeRoom.classList.remove('psn-battle-active');
+			if (activeRoom) activeRoom.classList.remove('psn-battle-active', 'psn-battle-deck-on', 'psn-battle-ended');
 			activeRoom = room;
 			if (room) room.classList.add('psn-battle-active');
+			if (chrome) chrome.sig = { near: '', far: '', turn: '', msg: '' };
 		}
 		var want = !!room && settingOn();
 		var on = body.classList.contains('psn-battle-full');
