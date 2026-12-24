@@ -3053,5 +3053,6 @@ canvas.psn-3d-canvas {
 	position: absolute;
 	display: none;
 	pointer-events: none;
-	z-index: 2;
+	/* No z-index: the damage text / result layer is appended after the sprites,
+	 * so it must stay above the model canvas. */
 }

@@ -6,7 +6,7 @@ Pokémon without a model here keep their normal animated GIF sprite.
 
 ## Source
 
-Models come from [nostalgia64.com](https://www.nostalgia64.com/assets):
+Models come from [nostalgia64.com](https://www.nostalgia64.com/assets) (shiny models use the `-shiny` / `shiny-` files of the same CDs):
 
 - *Pokémon Scarlet/Violet* (CDN folder `pokemon-violet`) for most species and forms.
 - *Pokémon Legends: Z-A* (`pokemon-legends-za`) for the Mega Evolutions (including
@@ -18,20 +18,35 @@ project is a non-commercial fan client and is not affiliated with them.
 
 ## Conversion
 
-Each model is reduced to one idle animation (`defaultwait01`) so a battle
-sprite loads quickly:
+Each model is reduced to four short animation clips so a battle sprite loads
+quickly and still moves in battle:
 
-1. The original GLB (10–37 MB, 100+ animation clips, PNG textures) is read.
-2. Only the idle animation is kept; textures are resized to 512 px and encoded
-   as WebP (quality 72).
-3. The mesh is compressed with Draco (`KHR_draco_mesh_compression`).
+1. The original GLB (10–37 MB, 70–100+ animation clips, PNG textures) is read.
+2. Only four clips are kept and renamed to roles: `idle` (`defaultwait01`
+   from Z-A, `Idle` from Scarlet/Violet), `attack` (melee attack:
+   `attack01`/`Lunging Melee Attack`), `special` (ranged attack:
+   `rangeattack01`/`Ranged Attack (Start)`) and `hit` (`damage01`/
+   `Short Hit Reaction`). Animation channels that do not move are removed when
+   their value equals the node's rest transform; constant channels that hold a
+   different pose (the battle stance of skeletons that are stored in a T-pose)
+   are kept as two-key tracks so every clip poses the model correctly.
+3. Textures are reduced to the base-colour and emissive maps (normal and
+   occlusion maps are dropped), resized to 320 px and encoded as WebP
+   (quality 62). Node, material and image names are stripped.
+4. Attack keyframes are halved (special and hit keep every third key, idle
+   every second key, last key kept) to cut clip size.
+5. The mesh is compressed with Draco (`KHR_draco_mesh_compression`).
 
-Typical result: 150–400 KB per model (about 220 MB for the whole pack).
+Typical result: 100–600 KB per model (about 500 MB for the 992 normal and 984
+shiny models).
 
 `manifest.json` maps a Showdown sprite id (`charizardmegax`, `pikachu`, …) to
-the `.glb` file in this folder. It is generated from Showdown's
+the normal `.glb` file in this folder. `manifest-shiny.json` maps the same ids
+to their shiny model (`<id>-shiny.glb`). Both are generated from Showdown's
 `data/pokedex.js`; forms with no model of their own fall back to the base
-species model in the manifest, and anything not in the manifest uses the GIF.
+species model in the manifest, forms without a shiny model (Pikachu's cap
+forms and three Ogerpon masks) keep the shiny GIF, and anything not in the
+manifest uses the GIF.
 
 ## Third-party code
 

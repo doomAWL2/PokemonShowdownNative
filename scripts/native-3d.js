@@ -6,6 +6,12 @@
 // is drawn on top and follows the image's box every frame. Pokémon without a
 // model in the pack (or when a model fails to load) keep the normal GIF sprite.
 //
+// Normal and shiny sprites both use models: shiny sprites look up the shiny
+// model file (<id>-shiny.glb). Each model carries clips renamed to the roles
+// `idle`, `attack`, `special` (ranged attack) and `hit`; the viewer hooks the
+// battle scene's move/damage methods to play the attack and hit clips once and
+// fade back to the idle loop.
+//
 // Models are conversions of the Scarlet/Violet and Legends: Z-A models from
 // nostalgia64.com (free for educational use; Pokémon is a Nintendo/Game Freak
 // trademark). See vendor/pokemon3d/README.md.
@@ -15,12 +21,15 @@ import { GLTFLoader } from './three/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from './three/jsm/loaders/DRACOLoader.js';
 
 var MANIFEST_URL = '/native/pokemon3d/manifest.json';
+var SHINY_MANIFEST_URL = '/native/pokemon3d/manifest-shiny.json';
 var MODEL_BASE = '/native/pokemon3d/';
 var SPRITE_RE = /\/sprites\/([a-z0-9-]+)\/([^/?#]+)\.(?:gif|png)(?:[?#]|$)/i;
 var MAX_RENDER = 512;
+var FILL = 0.86; // fraction of the sprite box the model's silhouette fills
 
 var enabled = false;
 var manifest = null;
+var shinyManifest = null;
 var manifestPromise = null;
 var loader = null;
 var renderer = null;
@@ -41,11 +50,27 @@ function spriteInfo(img) {
 	var m = SPRITE_RE.exec(src);
 	if (!m) return null;
 	var dir = m[1].toLowerCase();
-	if (dir.indexOf('shiny') >= 0) return null; // keep the shiny GIF
 	if (dir.indexOf('substitute') >= 0) return null;
-	var id = toId(decodeURIComponent(m[2]));
+	var shiny = dir.indexOf('shiny') >= 0;
+	var raw = decodeURIComponent(m[2]);
+	// Female sprites use a "-f" suffix on the file name (pikachu-f.gif).
+	if (/-f$/i.test(raw)) raw = raw.slice(0, -2);
+	var id = toId(raw);
 	if (!id) return null;
-	return { id: id, back: dir.indexOf('-back') >= 0 };
+	return { id: id, back: dir.indexOf('-back') >= 0, shiny: shiny };
+}
+
+function modelFile(info) {
+	if (info.shiny) {
+		var map = shinyManifest || {};
+		if (info.id.slice(-5) === 'shiny' && map[info.id.slice(0, -5)]) return map[info.id.slice(0, -5)];
+		return map[info.id] || null;
+	}
+	return (manifest && manifest[info.id]) || null;
+}
+
+function hasModel(info) {
+	return !!modelFile(info);
 }
 
 function getLoader() {
@@ -57,18 +82,23 @@ function getLoader() {
 	return loader;
 }
 
+function fetchJson(url) {
+	return fetch(url)
+		.then(function (res) { if (!res.ok) throw new Error('manifest ' + res.status); return res.json(); })
+		.then(function (json) { return json || {}; })
+		.catch(function () { return {}; });
+}
+
 function loadManifest() {
 	if (manifestPromise) return manifestPromise;
-	manifestPromise = fetch(MANIFEST_URL, { cache: 'force-cache' })
-		.then(function (res) { if (!res.ok) throw new Error('manifest ' + res.status); return res.json(); })
-		.then(function (json) { manifest = json || {}; return manifest; })
-		.catch(function () { manifest = {}; return manifest; });
+	manifestPromise = Promise.all([fetchJson(MANIFEST_URL), fetchJson(SHINY_MANIFEST_URL)])
+		.then(function (r) { manifest = r[0]; shinyManifest = r[1]; return manifest; });
 	return manifestPromise;
 }
 
 function loadBuffer(file) {
 	if (buffers.has(file)) return buffers.get(file);
-	var p = fetch(MODEL_BASE + file, { cache: 'force-cache' })
+	var p = fetch(MODEL_BASE + file)
 		.then(function (res) { if (!res.ok) throw new Error('model ' + res.status); return res.arrayBuffer(); })
 		.catch(function (err) { buffers.delete(file); throw err; });
 	buffers.set(file, p);
@@ -92,90 +122,58 @@ function getFramebuffer() {
 	return framebuffer;
 }
 
-function pickClip(clips) {
-	if (!clips || !clips.length) return null;
-	var patterns = [/defaultwait01/i, /battlewait/i, /battleidle/i, /idle01/i, /defaultwait/i, /^idle$/i];
-	for (var p = 0; p < patterns.length; p++) {
-		for (var i = 0; i < clips.length; i++) {
-			if (patterns[p].test(clips[i].name || '')) return clips[i];
-		}
-	}
-	for (var j = 0; j < clips.length; j++) {
-		if (/wait|idle/i.test(clips[j].name || '')) return clips[j];
-	}
-	return clips[0];
-}
-
-function measure(root) {
-	// Skinned meshes ignore their own node transforms, so Box3.setFromObject
-	// can be wildly off. Skin the vertices once on the CPU in the current pose.
-	root.updateMatrixWorld(true);
-	var box = new THREE.Box3();
-	var tmp = new THREE.Box3();
+// Visit every vertex of the model in its current pose (skinned meshes are
+// transformed on the CPU because their geometry is stored in bind pose).
+function eachVertex(root, fn) {
 	var v = new THREE.Vector3();
+	root.updateMatrixWorld(true);
 	root.traverse(function (o) {
 		if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+		var pos = o.geometry.attributes.position;
+		var count = Math.min(pos.count, 40000);
 		if (o.isSkinnedMesh && o.skeleton && typeof o.applyBoneTransform === 'function') {
 			try {
 				if (o.skeleton.update) o.skeleton.update();
-				var pos = o.geometry.attributes.position;
-				var count = Math.min(pos.count, 40000);
 				for (var i = 0; i < count; i++) {
 					v.fromBufferAttribute(pos, i);
 					o.applyBoneTransform(i, v);
 					v.applyMatrix4(o.matrixWorld);
-					box.expandByPoint(v);
+					fn(v);
 				}
 				return;
 			} catch (e) {}
 		}
-		if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-		if (o.geometry.boundingBox) {
-			tmp.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
-			box.union(tmp);
+		for (var j = 0; j < count; j++) {
+			v.fromBufferAttribute(pos, j);
+			v.applyMatrix4(o.matrixWorld);
+			fn(v);
 		}
 	});
+}
+
+function measure(root) {
+	var box = new THREE.Box3();
+	eachVertex(root, function (v) { box.expandByPoint(v); });
 	return box;
 }
 
-function silhouette(root, center, angle, scale) {
-	// Half-width and half-height of the model as seen from the camera after
-	// turning it by `angle` around Y (in normalized model units).
+// Bounds of the model as seen by the camera after turning it by `angle`
+// around Y: projected horizontal extent, vertical extent and view-space depth.
+function viewBounds(root, angle) {
 	var cos = Math.cos(angle), sin = Math.sin(angle);
-	var hw = 0, hh = 0;
-	var v = new THREE.Vector3();
-	function add(v3) {
-		var x = v3.x - center.x, y = v3.y - center.y, z = v3.z - center.z;
-		var px = Math.abs(cos * x + sin * z) / scale;
-		var py = Math.abs(y) / scale;
-		if (px > hw) hw = px;
-		if (py > hh) hh = py;
-	}
-	root.traverse(function (o) {
-		if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
-		if (o.isSkinnedMesh && o.skeleton && typeof o.applyBoneTransform === 'function') {
-			try {
-				var pos = o.geometry.attributes.position;
-				var count = Math.min(pos.count, 40000);
-				for (var i = 0; i < count; i++) {
-					v.fromBufferAttribute(pos, i);
-					o.applyBoneTransform(i, v);
-					v.applyMatrix4(o.matrixWorld);
-					add(v);
-				}
-				return;
-			} catch (e) {}
-		}
-		var g = o.geometry;
-		var posAttr = g.attributes.position;
-		var c = Math.min(posAttr.count, 40000);
-		for (var j = 0; j < c; j++) {
-			v.fromBufferAttribute(posAttr, j);
-			v.applyMatrix4(o.matrixWorld);
-			add(v);
-		}
+	var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+	eachVertex(root, function (v) {
+		var px = cos * v.x + sin * v.z;
+		var pz = -sin * v.x + cos * v.z;
+		if (px < minX) minX = px;
+		if (px > maxX) maxX = px;
+		if (v.y < minY) minY = v.y;
+		if (v.y > maxY) maxY = v.y;
+		if (pz < minZ) minZ = pz;
+		if (pz > maxZ) maxZ = pz;
 	});
-	return { hw: hw, hh: hh };
+	if (!isFinite(minX)) return { minX: -0.5, maxX: 0.5, minY: -0.5, maxY: 0.5, minZ: -0.5, maxZ: 0.5 };
+	return { minX: minX, maxX: maxX, minY: minY, maxY: maxY, minZ: minZ, maxZ: maxZ };
 }
 
 function buildModel(gltf, back) {
@@ -184,48 +182,187 @@ function buildModel(gltf, back) {
 	root.updateMatrixWorld(true);
 	var box = measure(root);
 	if (box.isEmpty()) box = new THREE.Box3().setFromObject(root);
-	var size = box.getSize(new THREE.Vector3());
 	var center = box.getCenter(new THREE.Vector3());
-	var maxDim = Math.max(size.x, size.y, size.z) || 1;
 
-	var scene = new THREE.Scene();
-	var pivot = new THREE.Group();
-	root.position.sub(center);
-	pivot.add(root);
-	pivot.scale.setScalar(1 / maxDim);
-	var holder = new THREE.Group();
-	holder.add(pivot);
+	// Pose the model like it stands in battle before measuring, so a wide
+	// bind/T-pose does not make the sprite look tiny.
+	var clips = gltf.animations || [];
+	var mixer = null;
+	var actions = {};
+	var idleAction = null;
+	if (clips.length) {
+		mixer = new THREE.AnimationMixer(root);
+		for (var i = 0; i < clips.length; i++) {
+			var role = String(clips[i].name || '').toLowerCase();
+			if (!actions[role]) actions[role] = mixer.clipAction(clips[i]);
+		}
+		if (!actions.idle) {
+			// Fallback: use the first clip as idle.
+			actions.idle = mixer.clipAction(clips[0]);
+		}
+		idleAction = actions.idle;
+		idleAction.setLoop(THREE.LoopRepeat, Infinity);
+		idleAction.play();
+		var dur = clips[0].duration || 0;
+		idleAction.time = Math.min(dur * 0.35, 2);
+		mixer.update(0);
+		root.updateMatrixWorld(true);
+	}
+
 	// 3D models face the camera. Back sprites face away, but only turn most of
 	// the way round (150 degrees, not 180) so some of the side still shows,
 	// like Showdown's back sprites.
-	holder.rotation.y = back ? (Math.PI * 5 / 6) : 0;
-	// Turn the model slightly so it reads well as a battle sprite.
+	var angle = back ? (Math.PI * 5 / 6) : 0;
+
+	// Center the model on its projected silhouette, not its bounding box, so
+	// long tails or wide wings do not push the body off-center.
+	var cos = Math.cos(angle), sin = Math.sin(angle);
+	root.position.sub(center);
+	root.updateMatrixWorld(true);
+	var vb = viewBounds(root, angle);
+	var cx = (vb.minX + vb.maxX) / 2, cy = (vb.minY + vb.maxY) / 2, cz = (vb.minZ + vb.maxZ) / 2;
+	// Inverse rotation of (-cx, -cy, -cz) back into the holder's local space.
+	root.position.x += cos * -cx - sin * -cz;
+	root.position.y += -cy;
+	root.position.z += sin * -cx + cos * -cz;
+	root.updateMatrixWorld(true);
+	vb = viewBounds(root, angle);
+	var ext = { w: Math.max(vb.maxX - vb.minX, 0.001), h: Math.max(vb.maxY - vb.minY, 0.001) };
+
+	var scene = new THREE.Scene();
+	var holder = new THREE.Group();
+	holder.rotation.y = angle;
+	holder.add(root);
 	scene.add(holder);
 	scene.add(new THREE.HemisphereLight(0xffffff, 0x6b7280, 2.4));
 	var dir = new THREE.DirectionalLight(0xffffff, 1.7);
 	dir.position.set(1.2, 2.2, 3);
 	scene.add(dir);
 
-	var camera = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+	var camera = new THREE.PerspectiveCamera(30, 1, 0.01, 1000);
 	camera.position.set(0, 0, 2.3);
 	camera.lookAt(0, 0, 0);
 
-	var mixer = null;
-	var clip = pickClip(gltf.animations);
-	if (clip) {
-		mixer = new THREE.AnimationMixer(root);
-		var action = mixer.clipAction(clip);
-		action.play();
-		action.time = Math.random() * Math.min(clip.duration || 1, 6);
+	if (mixer) {
+		mixer.addEventListener('finished', function (e) {
+			var entry = mixer.__psn3dEntry;
+			if (!entry) return;
+			if (entry.oneshot && e.action === entry.oneshot) {
+				entry.oneshot = null;
+				e.action.fadeOut(0.15);
+				if (entry.idle) {
+					entry.idle.enabled = true;
+					entry.idle.fadeIn(0.15);
+					entry.idle.play();
+				}
+			}
+		});
 	}
-	var ext = silhouette(root, center, holder.rotation.y, maxDim);
-	return { scene: scene, camera: camera, mixer: mixer, extent: { w: ext.hw * 2, h: ext.hh * 2 } };
+
+	return {
+		scene: scene,
+		camera: camera,
+		mixer: mixer,
+		idle: idleAction,
+		actions: actions,
+		extent: ext
+	};
 }
 
-function attach(img, info) {
-	var file = manifest && manifest[info.id];
-	if (!file) return;
-	var entry = { img: img, id: info.id, back: info.back, canvas: null, ctx: null, scene: null, camera: null, mixer: null, extent: null, ready: false, dead: false };
+// Play a one-shot clip (`attack`, `special` or `hit`) once, then fade back to
+// the idle loop. Calling it again while the clip plays restarts the clip.
+function playRole(entry, role) {
+	if (!entry || !entry.ready || !entry.mixer || !entry.actions) return;
+	var a = entry.actions[role];
+	if (!a && role === 'special') a = entry.actions.attack;
+	if (!a && role === 'attack') a = entry.actions.special;
+	if (!a && role === 'hit') a = entry.actions.attack || entry.actions.special;
+	if (!a || a === entry.idle) return;
+	if (entry.oneshot === a && a.isRunning() && !a.paused) {
+		a.reset();
+		a.setLoop(THREE.LoopOnce, 1);
+		a.clampWhenFinished = true;
+		a.play();
+		return;
+	}
+	if (entry.oneshot) entry.oneshot.fadeOut(0.08);
+	if (entry.idle) entry.idle.fadeOut(0.08);
+	a.reset();
+	a.setEffectiveWeight(1);
+	a.setLoop(THREE.LoopOnce, 1);
+	a.clampWhenFinished = true;
+	a.fadeIn(0.08);
+	a.play();
+	entry.oneshot = a;
+}
+
+function spriteImgOf(pokemon) {
+	if (!pokemon || !pokemon.sprite) return null;
+	var el = pokemon.sprite.$el;
+	if (!el) return null;
+	if (el[0] && el[0].tagName === 'IMG') return el[0];
+	if (el.tagName === 'IMG') return el;
+	// Some sprites are wrapped; find the image inside.
+	try {
+		var img = el.jquery ? el.find('img')[0] : (el.querySelector ? el.querySelector('img') : null);
+		if (img) return img;
+	} catch (e) {}
+	return null;
+}
+
+function entryOfPokemon(pokemon) {
+	var img = spriteImgOf(pokemon);
+	return img && img.__psn3d ? img.__psn3d : null;
+}
+
+function hookBattle() {
+	var BS = window.BattleScene;
+	if (!BS || !BS.prototype || BS.prototype.__psn3dHooked) return;
+	BS.prototype.__psn3dHooked = true;
+	if (typeof BS.prototype.runMoveAnim === 'function') {
+		var origMove = BS.prototype.runMoveAnim;
+		BS.prototype.runMoveAnim = function (moveid, participants) {
+			try {
+				if (enabled && participants && participants.length) {
+					var attacker = entryOfPokemon(participants[0]);
+					if (attacker) {
+						var role = 'attack';
+						try {
+							var dex = (this.battle && this.battle.dex) || window.Dex;
+							var move = dex && dex.moves && dex.moves.get(moveid);
+							if (move && move.category === 'Special') role = 'special';
+						} catch (e) {}
+						playRole(attacker, role);
+					}
+					if (participants[1] && participants[1] !== participants[0]) {
+						var defender = entryOfPokemon(participants[1]);
+						if (defender) {
+							window.setTimeout(function () {
+								if (defender.ready && !defender.dead) playRole(defender, 'hit');
+							}, 180);
+						}
+					}
+				}
+			} catch (e) {}
+			return origMove.apply(this, arguments);
+		};
+	}
+	if (typeof BS.prototype.damageAnim === 'function') {
+		var origDamage = BS.prototype.damageAnim;
+		BS.prototype.damageAnim = function (pokemon, damage) {
+			try {
+				if (enabled) {
+					var entry = entryOfPokemon(pokemon);
+					if (entry) playRole(entry, 'hit');
+				}
+			} catch (e) {}
+			return origDamage.apply(this, arguments);
+		};
+	}
+}
+
+function attach(img, info, file) {
+	var entry = { img: img, id: info.id, back: info.back, shiny: info.shiny, canvas: null, ctx: null, scene: null, camera: null, mixer: null, idle: null, actions: null, oneshot: null, extent: null, ready: false, dead: false };
 	sprites.add(entry);
 	img.__psn3d = entry;
 	img.classList.add('psn-3d-sprite');
@@ -240,7 +377,10 @@ function attach(img, info) {
 		entry.scene = model.scene;
 		entry.camera = model.camera;
 		entry.mixer = model.mixer;
+		entry.idle = model.idle;
+		entry.actions = model.actions;
 		entry.extent = model.extent;
+		if (entry.mixer) entry.mixer.__psn3dEntry = entry;
 		if (!entry.canvas) {
 			entry.canvas = document.createElement('canvas');
 			entry.canvas.className = 'psn-3d-canvas';
@@ -249,15 +389,22 @@ function attach(img, info) {
 		}
 		if (entry.img.parentNode) entry.img.parentNode.appendChild(entry.canvas);
 		entry.ready = true;
-	}).catch(function () {
+	}).catch(function (err) {
 		// No usable model: restore the normal GIF sprite.
+		console.warn('3D sprite failed for ' + file + ':', err);
 		detach(entry);
 	});
 }
 
 function disposeEntry(entry) {
 	entry.dead = true;
-	if (entry.mixer) { try { entry.mixer.stopAllAction(); } catch (e) {} entry.mixer = null; }
+	entry.oneshot = null;
+	entry.actions = null;
+	if (entry.mixer) {
+		try { entry.mixer.stopAllAction(); entry.mixer.__psn3dEntry = null; } catch (e) {}
+		entry.mixer = null;
+	}
+	entry.idle = null;
 	if (entry.canvas && entry.canvas.parentNode) entry.canvas.parentNode.removeChild(entry.canvas);
 	entry.canvas = null; entry.ctx = null; entry.scene = null; entry.camera = null; entry.extent = null; entry.ready = false;
 	if (entry.img) {
@@ -269,6 +416,10 @@ function disposeEntry(entry) {
 
 function detach(entry) {
 	disposeEntry(entry);
+}
+
+function sameInfo(a, b) {
+	return a.id === b.id && a.back === b.back && !!a.shiny === !!b.shiny;
 }
 
 function scan() {
@@ -284,10 +435,11 @@ function scan() {
 		}
 		var cur = img.__psn3d;
 		if (cur) {
-			if (cur.id === info.id && cur.back === info.back) continue;
+			if (sameInfo(cur, info)) continue;
 			detach(cur);
 		}
-		if (manifest[info.id]) attach(img, info);
+		var file = modelFile(info);
+		if (file) attach(img, info, file);
 	}
 	// Drop entries whose image left the document.
 	sprites.forEach(function (sp) {
@@ -305,7 +457,7 @@ function ensureObserver() {
 				var img = m.target;
 				var info = spriteInfo(img);
 				var cur = img.__psn3d;
-				if (cur && (!info || cur.id !== info.id || cur.back !== info.back)) detach(cur);
+				if (cur && (!info || !sameInfo(cur, info))) detach(cur);
 			}
 		}
 		scheduleScan();
@@ -368,15 +520,17 @@ function draw(now) {
 		sp.canvas.style.opacity = String(opacity);
 		sp.canvas.style.display = 'block';
 		if (sp.mixer) sp.mixer.update(dt);
-		// Fit the model's silhouette to the sprite box with a small margin.
+		// Fit the model's (idle-pose) silhouette to the sprite box. The model
+		// is centered on that silhouette, so the camera only needs the right
+		// distance to make the silhouette fill FILL of the box.
 		var aspect = pw / ph;
 		var halfFov = (30 * Math.PI / 180) / 2;
 		var tanFov = Math.tan(halfFov);
 		var ext = sp.extent || { w: 1, h: 1 };
-		var distH = (ext.h * 0.625) / tanFov;
-		var distW = (ext.w * 0.625) / (tanFov * aspect);
+		var distH = (ext.h * 0.5 / FILL) / tanFov;
+		var distW = (ext.w * 0.5 / FILL) / (tanFov * aspect);
 		sp.camera.aspect = aspect;
-		sp.camera.position.set(0, 0, Math.max(distH, distW, 1.2));
+		sp.camera.position.set(0, 0, Math.min(Math.max(distH, distW), 900));
 		sp.camera.lookAt(0, 0, 0);
 		sp.camera.updateProjectionMatrix();
 		gl.setSize(pw, ph, false);
@@ -396,6 +550,7 @@ function start() {
 	var boot = function () {
 		if (!enabled || !manifest) return;
 		ensureObserver();
+		hookBattle();
 		scan();
 		lastTime = 0;
 		if (!rafId) rafId = window.requestAnimationFrame(draw);
