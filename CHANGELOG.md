@@ -12,13 +12,14 @@ All notable changes to Pokémon Showdown! Native. The format follows [Keep a Cha
 - **2D fallback in the new layout.** Pokémon without a 3D model (and all sprites with 3D off) keep their GIF sprite, placed on the near / far ground line in the near / far slot (doubles: side by side), shrunk to the 3D model size so big GIFs do not hide the field.
 
 ### Changed
-- **3D field and camera like the games.** Lower camera (about 11° above the ground instead of 17°): the near Pokémon stands left of centre (x 218 of the 640-wide stage) in back view, the opponent right of centre (x 438) in front view, both turned a little toward each other. Sizes come from real height: near 37–57 %, far 25–41 % of the stage height, widest outline 62 % so the two sides never block each other.
-- **Doubles and FFA in the same style.** Partners of each side stand side by side around the near / far slot (108 layout px apart), with the opponent team behind on the right; the camera fit for every move stays the same.
-- The fullscreen stage is laid out by wrapping Showdown's own `PS.chooseBattleLayout` (it returns `overlayControls: true`), so Showdown's move, switch and target controls keep working, restyled.
+- **One 3D field, one camera for the whole battle.** All Pokémon are drawn with a single shared camera (about 11.5° above the pitch, 2 m high), with its horizon on the horizon of the stadium picture. The player's Pokémon stands left of centre (x 218 of the 640-wide stage, about 5 m from the camera), the opponent right of centre (x 438, about 8.6 m away). They now face each other: the opponent turns its face toward the player's Pokémon, and the player's Pokémon turns its back to the camera with its head toward the opponent. Sizes follow from real height and distance (near 28 %, far 16.5 % of the stage height per metre, with the same min/max limits; wide Pokémon are scaled down to 62 %). The contact shadow is made from the model's own ground points (feet, paws, tail) laid on the pitch plane, so feet and shadow sit in the same perspective as the stadium.
+- **Doubles and FFA on the same field.** Partners of each side stand side by side (132 layout px apart, about 1.3 m near and 2.2 m far), with the opponent team behind on the right; the camera fit for every move stays the same. Doubles and FFA models are drawn at 80 % scale, and the 2D GIF fallback uses the same slots.
 - Native scripts and styles in the app page now carry a cache token that changes with each build.
 - Version bumped to `2.0.0` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.lock` and `extension/manifest.json`.
 
 ### Fixed
+- The enemy Pokémon now faces the player's Pokémon and the player's Pokémon turns toward the enemy (both were turned the wrong way and looked past each other).
+- Pokémon look like they stand on the pitch: they share one camera and perspective with the stadium, and their shadows follow their feet.
 - The battle stage re-scales on a window resize in fullscreen (Showdown's own breakpoint check would not see the change).
 - Team tiles in fullscreen no longer show the old text tooltip; the native popup replaces it.
 - Empty team slots are hidden and unrevealed slots show a clean pokéball tile.

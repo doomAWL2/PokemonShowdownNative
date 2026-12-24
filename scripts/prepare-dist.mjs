@@ -154,6 +154,19 @@ const assetToken = '2.0.0-' + crypto.createHash('sha1')
 	.update(['native-battle.js', 'native-3d.js', 'native-shell.js', 'native-ui.js', 'native-shell.css', 'native-ui.css']
 		.map((name) => fs.readFileSync(path.join(root, 'scripts', name))).join('')).digest('hex').slice(0, 8);
 
+// The 3D module is loaded by a dynamic import, so give it the same cache
+// token in the copied client file.
+{
+	const uiFile = path.join(client, 'native', 'native-ui.js');
+	const uiSrc = fs.readFileSync(uiFile, 'utf8');
+	const uiOut = uiSrc.replace("import('/native/native-3d.js')", "import('/native/native-3d.js?v=" + assetToken + "')");
+	if (uiOut !== uiSrc) fs.writeFileSync(uiFile, uiOut);
+	const battleFile = path.join(client, 'native', 'native-battle.js');
+	const bSrc = fs.readFileSync(battleFile, 'utf8');
+	const bOut = bSrc.split("from './native-3d.js'").join("from './native-3d.js?v=" + assetToken + "'");
+	if (bOut !== bSrc) fs.writeFileSync(battleFile, bOut);
+}
+
 let html = fs.readFileSync(path.join(client, 'index-new.html'), 'utf8');
 
 // 1. Theme stylesheets, after the client's own styles so they can override them.

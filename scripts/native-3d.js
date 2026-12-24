@@ -45,7 +45,7 @@ var SIZE_FAR_MIN = 0.25;
 var SIZE_FAR_MAX = 0.41;
 var SIZE_MAX_W = 0.62; // widest outline allowed, fraction of stage height
 var SIZE_PAD = 0.97; // keep a little room inside those limits
-var CROWD_SCALE = 0.82; // doubles and FFA: more Pokémon on the field
+var CROWD_SCALE = 0.80; // doubles and FFA: more Pokémon on the field
 // Battlefield in layout pixels of the 640x360 battle stage. The 3D canvases
 // cover the field, so a moving model is only cut at its edges (and the solve
 // step keeps every pose inside them).
@@ -63,7 +63,7 @@ var FULL_NEAR_X = 218;
 var FULL_FAR_X = 438;
 var SHOW_NEAR_X = 210;
 var SHOW_FAR_X = 430;
-var FULL_SLOT_STEP = 108; // fullscreen doubles: distance between partners of one side
+var FULL_SLOT_STEP = 132; // fullscreen doubles: distance between partners of one side
 var CLOUD_PER_POSE = 300; // model points kept per pose for the camera fit
 // Directions whose furthest points of a pose are always kept: the 6 axes, the
 // 12 face diagonals and the 8 corner diagonals of the model's box. They pin
@@ -89,10 +89,12 @@ var MODEL_ELEVATION = 0.19;
 var TAN_FOV = Math.tan(15 * Math.PI / 180);
 var SIN_E = Math.sin(MODEL_ELEVATION);
 var COS_E = Math.cos(MODEL_ELEVATION);
-// Enemy (front) sprites face the camera, turned a hair toward the player's
-// Pokémon on the left. Player (back) sprites show their back, like the games.
-var FRONT_TURN = -Math.PI / 20;
-var BACK_TURN = Math.PI - 0.12;
+// Battle poses: a model at rotation 0 faces the camera (+Z), a positive turn
+// moves its face toward +X (the right of the screen). Enemy (front) models
+// turn their face toward the player's Pokémon on the left; player (back)
+// models show their back, turned toward the enemy on the right.
+var FRONT_TURN = -0.75;
+var BACK_TURN = Math.PI - 0.66;
 var IDLE_SAMPLES = 8; // poses sampled across the idle loop
 var ONESHOT_ROLES = ['attack', 'special', 'hit']; // clips whose poses must stay in view
 var ONESHOT_RATE = 12; // poses per second sampled from a one-shot clip
@@ -104,6 +106,33 @@ var BG_MAX_W = 1920;
 // are where the Sword/Shield stadium picture's own pitch lines put them.
 var ARENA_NEAR_Y = 0.775;
 var ARENA_FAR_Y = 0.545;
+var ARENA_BASE = '/native/arenas/';
+var ARENA_NEAR_SRC = 0.86; // near feet line in the picture (fraction of height)
+var ARENA_FAR_SRC = 0.70; // far feet line in the picture
+// Fullscreen battle: the whole field is seen by one shared camera, like the
+// arena camera of the games, so the near and far Pokémon stand in the same
+// 3D space as the stadium behind them. The camera horizon lies on the horizon
+// of the stadium picture, and its height is solved so the near feet line gets
+// the SIZE_NEAR_PER_M scale; the far feet line then falls on its own depth.
+var ARENA_HORIZON_SRC = 0.46; // horizon of the pitch in the stadium pictures
+var FULL_ELEV = 0.20; // camera looks down by about 11.5 degrees
+var FULL_HORIZON_Y = ARENA_NEAR_Y - (ARENA_NEAR_SRC - ARENA_HORIZON_SRC) * ((ARENA_NEAR_Y - ARENA_FAR_Y) / (ARENA_NEAR_SRC - ARENA_FAR_SRC));
+var FULL_F = (0.5 - FULL_HORIZON_Y) * 360 / Math.tan(FULL_ELEV); // focal length in layout px
+var FULL_CAM_H = (ARENA_NEAR_Y - FULL_HORIZON_Y) * 360 * Math.cos(FULL_ELEV) / (SIZE_NEAR_PER_M * 360); // camera height in metres
+var FULL_SIN = Math.sin(FULL_ELEV), FULL_COS = Math.cos(FULL_ELEV);
+// Depth of each side: ppm = layout px per metre, D = distance along the
+// camera axis, Z = distance down the pitch from the camera.
+var FULL_SIDE = (function () {
+	var out = {};
+	var sides = [['near', ARENA_NEAR_Y], ['far', ARENA_FAR_Y]];
+	for (var i = 0; i < sides.length; i++) {
+		var yPx = sides[i][1] * 360;
+		var ppm = (yPx - FULL_HORIZON_Y * 360) * FULL_COS / FULL_CAM_H;
+		var D = FULL_F / ppm;
+		out[sides[i][0]] = { ppm: ppm, D: D, Z: (D - FULL_CAM_H * FULL_SIN) / FULL_COS };
+	}
+	return out;
+})();
 
 var enabled = false;
 var manifest = null;
@@ -455,6 +484,7 @@ function buildModel(gltf, back) {
 
 	return {
 		scene: scene,
+		holder: holder,
 		camera: camera,
 		mixer: mixer,
 		idle: idleAction,
@@ -559,7 +589,7 @@ function hookBattle() {
 }
 
 function attach(img, info, file) {
-	var entry = { img: img, id: info.id, back: info.back, shiny: info.shiny, canvas: null, ctx: null, scene: null, camera: null, mixer: null, idle: null, actions: null, oneshot: null, extent: null, points: null, motion: null, ground: null, fit: null, slotCx: null, slotShow: null, slotMoveAt: 0, ready: false, dead: false };
+	var entry = { img: img, id: info.id, back: info.back, shiny: info.shiny, canvas: null, ctx: null, scene: null, holder: null, camera: null, mixer: null, idle: null, actions: null, oneshot: null, extent: null, points: null, motion: null, ground: null, fit: null, slotCx: null, slotShow: null, slotMoveAt: 0, ready: false, dead: false };
 	sprites.add(entry);
 	img.__psn3d = entry;
 	img.classList.add('psn-3d-sprite');
@@ -572,6 +602,7 @@ function attach(img, info, file) {
 		if (!gltf || entry.dead || !enabled) return;
 		var model = buildModel(gltf, entry.back);
 		entry.scene = model.scene;
+		entry.holder = model.holder;
 		entry.camera = model.camera;
 		entry.mixer = model.mixer;
 		entry.idle = model.idle;
@@ -606,7 +637,7 @@ function disposeEntry(entry) {
 	}
 	entry.idle = null;
 	if (entry.canvas && entry.canvas.parentNode) entry.canvas.parentNode.removeChild(entry.canvas);
-	entry.canvas = null; entry.ctx = null; entry.scene = null; entry.camera = null; entry.extent = null; entry.points = null; entry.motion = null; entry.ground = null; entry.fit = null; entry.slotCx = null; entry.slotShow = null; entry.slotMoveAt = 0; entry.ready = false;
+	entry.canvas = null; entry.ctx = null; entry.scene = null; entry.holder = null; entry.camera = null; entry.extent = null; entry.points = null; entry.motion = null; entry.ground = null; entry.fit = null; entry.slotCx = null; entry.slotShow = null; entry.slotMoveAt = 0; entry.ready = false;
 	if (entry.img) {
 		entry.img.classList.remove('psn-3d-sprite');
 		if (entry.img.__psn3d === entry) entry.img.__psn3d = null;
@@ -684,9 +715,6 @@ function scheduleScan() {
 // from vendor/arenas (copied to /native/arenas by scripts/prepare-dist.mjs).
 // Each battle picks a stadium that fits its Showdown backdrop group. Nothing
 // is drawn in code: the 3D Pokémon stand on the stadium's own pitch.
-var ARENA_BASE = '/native/arenas/';
-var ARENA_NEAR_SRC = 0.86; // near feet line in the picture (fraction of height)
-var ARENA_FAR_SRC = 0.70; // far feet line in the picture
 var ARENA_SETS = {
 	snow: ['circhester'],
 	desert: ['motostoke'],
@@ -786,13 +814,17 @@ function layoutStage(stage) {
 	var W = stage.offsetWidth || 640, H = stage.offsetHeight || 360;
 	if (isFullBattle(stage)) {
 		var fbars = stage.querySelectorAll('.statbar');
-		var fvis = 0;
 		for (var fb = 0; fb < fbars.length; fb++) {
 			if (fbars[fb].style.transform) fbars[fb].style.transform = '';
-			if (window.getComputedStyle(fbars[fb]).display !== 'none') fvis++;
 		}
+		// The HP bars are HTML panels here, so doubles and FFA are counted from
+		// the Pokémon on the field (the 2D sprites of both sides): more than
+		// two Pokémon need more room.
+		var fvis = stage.querySelectorAll('img[src*="/sprites/"]').length;
+		// The 3D field is the whole stage, so every model shares one camera
+		// with its centre on the stage centre.
 		return {
-			field: { w: W, h: H, left: FIELD_EDGE, right: W - FIELD_EDGE, top: FULL_FIELD_TOP, bottom: H - FIELD_EDGE },
+			field: { w: W, h: H, left: 0, right: W, top: 0, bottom: H },
 			crowd: fvis > 2 ? CROWD_SCALE : 1,
 			full: true
 		};
@@ -1066,6 +1098,42 @@ function solveSprite(sp, vw, vh, feetRel, slotCx, targetH, targetW) {
 	return sp.fit;
 }
 
+// Shadow of one model on the pitch plane, computed from its own ground
+// points (feet, paws, tail) with the shared fullscreen camera. Returns the
+// screen position of the shadow centre and its half width, in layout px of
+// the field (x from its left, y from its top).
+function fullShadow(sp, ox, mScale, slotRel, feetRel, vwL, vhL) {
+	var cx = vwL / 2, cy = vhL / 2;
+	var side = sp.back ? FULL_SIDE.near : FULL_SIDE.far;
+	var gp = sp.ground;
+	var minX = Infinity, maxX = -Infinity, sumY = 0, n = 0;
+	if (gp && gp.length >= 3) {
+		for (var i = 0; i < gp.length; i += 3) {
+			// Camera sits at (-ox, FULL_CAM_H, side.Z) in the model's frame and
+			// looks down the pitch (-Z) by FULL_ELEV degrees.
+			var vx = gp[i] * mScale + ox;
+			var vy = gp[i + 1] * mScale - FULL_CAM_H;
+			var vz = gp[i + 2] * mScale - side.Z;
+			var depth = -vy * FULL_SIN - vz * FULL_COS;
+			if (depth < 0.05) continue;
+			var px = cx + FULL_F * vx / depth;
+			var py = cy - FULL_F * (vy * FULL_COS - vz * FULL_SIN) / depth;
+			if (px < minX) minX = px;
+			if (px > maxX) maxX = px;
+			sumY += py;
+			n++;
+		}
+	}
+	var hw = (sp.extent ? sp.extent.w / FIT_PAD : 1.2) * mScale * side.ppm * 0.5;
+	if (!n || !isFinite(minX)) return { x: slotRel, y: feetRel, rx: Math.max(hw * 0.62, 8) };
+	var span = Math.max(maxX - minX, 1);
+	return {
+		x: (minX + maxX) / 2,
+		y: sumY / n,
+		rx: Math.max(span * 0.55, hw * 0.62, 8)
+	};
+}
+
 function draw(now) {
 	rafId = window.requestAnimationFrame(draw);
 	if (!enabled) return;
@@ -1181,21 +1249,47 @@ function draw(now) {
 		// Size the model from its real height in metres (the pack is in
 		// metres): small Pokémon are lifted to the minimum, very big ones are
 		// held at the top of the slot.
-		var modelH = sp.extent ? sp.extent.h / FIT_PAD : 1.5;
+		var rawH = sp.extent ? sp.extent.h / FIT_PAD : 1.5;
 		var crowd = srec.layout.crowd || 1;
+		var full = !!srec.layout.full;
+		var fSide = full ? (sp.back ? FULL_SIDE.near : FULL_SIDE.far) : null;
 		var sizeFrac;
-		if (sp.back) sizeFrac = Math.max(SIZE_NEAR_MIN, Math.min(SIZE_NEAR_MAX, modelH * SIZE_NEAR_PER_M));
-		else sizeFrac = Math.max(SIZE_FAR_MIN, Math.min(SIZE_FAR_MAX, modelH * SIZE_FAR_PER_M));
+		if (sp.back) sizeFrac = Math.max(SIZE_NEAR_MIN, Math.min(SIZE_NEAR_MAX, rawH * SIZE_NEAR_PER_M));
+		else sizeFrac = Math.max(SIZE_FAR_MIN, Math.min(SIZE_FAR_MAX, rawH * (full ? fSide.ppm / 360 : SIZE_FAR_PER_M)));
 		var targetH = sizeFrac * field.h * crowd * SIZE_PAD;
 		var targetW = SIZE_MAX_W * field.h * crowd * SIZE_PAD;
 		var vwL = field.right - field.left, vhL = field.bottom - field.top;
 		var feetRel = (sp.back ? ARENA_NEAR_Y : ARENA_FAR_Y) * field.h - field.top;
-		var solve = solveSprite(sp, vwL, vhL, feetRel, slotX - field.left, targetH, targetW);
-		var aspect = pw / ph;
-		sp.camera.aspect = aspect;
-		sp.camera.position.set(solve.ox, solve.D * SIN_E, solve.D * COS_E);
-		sp.camera.lookAt(solve.ox, solve.yLook, 0);
-		sp.camera.updateProjectionMatrix();
+		var solve = null;
+		var fShadow = null;
+		if (full) {
+			// Fullscreen battle: one shared camera for the whole field. The
+			// model is placed on the pitch at the depth of its side and at the
+			// sideway position of its slot, and drawn with that camera from the
+			// camera's place in the world, so near and far Pokémon, their
+			// shadows and the stadium behind them agree in perspective.
+			var natural = rawH * fSide.ppm; // height at scale 1, layout px
+			var mScale = targetH / natural;
+			// Wide Pokémon (wings, long bodies) are scaled down so they stay
+			// inside their own half of the field.
+			var natW = (sp.extent ? sp.extent.w / FIT_PAD : rawH) * fSide.ppm * mScale;
+			if (natW > targetW) mScale *= targetW / natW;
+			if (sp.holder) sp.holder.scale.setScalar(mScale);
+			var slotRel = slotX - field.left;
+			var ox = (slotRel - vwL / 2) * fSide.D / FULL_F; // world X of the anchor (camera at X = 0)
+			sp.camera.fov = 2 * Math.atan((vhL / 2) / FULL_F) * 180 / Math.PI;
+			sp.camera.aspect = pw / ph;
+			sp.camera.position.set(-ox, FULL_CAM_H, fSide.Z);
+			sp.camera.lookAt(-ox, FULL_CAM_H - 10 * FULL_SIN, fSide.Z - 10 * FULL_COS);
+			sp.camera.updateProjectionMatrix();
+			fShadow = fullShadow(sp, ox, mScale, slotRel, feetRel, vwL, vhL);
+		} else {
+			solve = solveSprite(sp, vwL, vhL, feetRel, slotX - field.left, targetH, targetW);
+			sp.camera.aspect = pw / ph;
+			sp.camera.position.set(solve.ox, solve.D * SIN_E, solve.D * COS_E);
+			sp.camera.lookAt(solve.ox, solve.yLook, 0);
+			sp.camera.updateProjectionMatrix();
+		}
 		gl.setSize(pw, ph, false);
 		gl.render(sp.scene, sp.camera);
 		if (fb.w !== pw || fb.h !== ph) {
@@ -1209,9 +1303,34 @@ function draw(now) {
 		// Soft contact shadow on the ground under the model, then the model.
 		var sh = sp.ctx;
 		sh.clearRect(0, 0, pw, ph);
-		var rx = Math.max((solve.maxX - solve.minX) * pw * 0.2125, solve.gw * pw * 0.45, 2.5);
-		var ry = Math.max(rx * 0.26, 2);
-		if (rx > 2) {
+		if (full) {
+			// Shadow lies on the pitch plane (flatter the lower the camera),
+			// with a darker spot right under the feet.
+			var fpx = pw / vwL;
+			var frx = Math.max(fShadow.rx * fpx, 2.5);
+			var fry = Math.max(frx * FULL_SIN * 1.15, 2);
+			var fshX = fShadow.x * fpx;
+			var fshY = fShadow.y * fpx;
+			var fbelow = Math.max(ph - fshY, 3);
+			if (fry > fbelow) fry = fbelow;
+			var passes = [[1, 1, 0.55, 0.3], [0.62, 0.72, 0.5, 0.22]];
+			for (var pi = 0; pi < passes.length; pi++) {
+				sh.save();
+				sh.translate(fshX, fshY);
+				sh.scale(frx * passes[pi][0], Math.max(fry * passes[pi][1], 1.5));
+				var sg = sh.createRadialGradient(0, 0, 0.1, 0, 0, 1);
+				sg.addColorStop(0, 'rgba(0,0,0,' + passes[pi][2] + ')');
+				sg.addColorStop(0.55, 'rgba(0,0,0,' + passes[pi][3] + ')');
+				sg.addColorStop(1, 'rgba(0,0,0,0)');
+				sh.fillStyle = sg;
+				sh.beginPath();
+				sh.arc(0, 0, 1, 0, Math.PI * 2);
+				sh.fill();
+				sh.restore();
+			}
+		} else {
+			var rx = Math.max((solve.maxX - solve.minX) * pw * 0.2125, solve.gw * pw * 0.45, 2.5);
+			var ry = Math.max(rx * 0.26, 2);
 			var shX = (1 + solve.gx) / 2 * pw;
 			var shY = (1 - solve.gy) / 2 * ph;
 			var below = Math.max(ph - shY, 3);
@@ -1219,11 +1338,11 @@ function draw(now) {
 			sh.save();
 			sh.translate(shX, shY);
 			sh.scale(rx, ry);
-			var sg = sh.createRadialGradient(0, 0, 0.1, 0, 0, 1);
-			sg.addColorStop(0, 'rgba(0,0,0,0.55)');
-			sg.addColorStop(0.55, 'rgba(0,0,0,0.3)');
-			sg.addColorStop(1, 'rgba(0,0,0,0)');
-			sh.fillStyle = sg;
+			var sg2 = sh.createRadialGradient(0, 0, 0.1, 0, 0, 1);
+			sg2.addColorStop(0, 'rgba(0,0,0,0.55)');
+			sg2.addColorStop(0.55, 'rgba(0,0,0,0.3)');
+			sg2.addColorStop(1, 'rgba(0,0,0,0)');
+			sh.fillStyle = sg2;
 			sh.beginPath();
 			sh.arc(0, 0, 1, 0, Math.PI * 2);
 			sh.fill();

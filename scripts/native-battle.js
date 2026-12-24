@@ -34,7 +34,7 @@
 	var GIF_FAR_X = 438;
 	var GIF_NEAR_Y = 279;
 	var GIF_FAR_Y = 196;
-	var GIF_SLOT_STEP = 108; // doubles: distance between partners (native-3d.js FULL_SLOT_STEP)
+	var GIF_SLOT_STEP = 132; // doubles: distance between partners (native-3d.js FULL_SLOT_STEP)
 
 	var ICON_MENU = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2.5 4.5h13M2.5 9h13M2.5 13.5h13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 	var ICON_LOG = '<svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3.5 3.5h11v11h-11z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 6.6h6M6 9h6M6 11.4h4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
