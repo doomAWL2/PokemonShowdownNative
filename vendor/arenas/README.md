@@ -1,7 +1,12 @@
 # Battle arena backgrounds
 
-These fourteen pictures are the battle arenas used behind the 3D sprites in
-battles (desktop app only). Each battle picks its arena at random from the
+**Not used since v2.0.0.** The arena is now drawn in code by `scripts/native-3d.js`
+(stadium stands, LED board and pitch in the colours of the battle's backdrop
+group), and these pictures are no longer copied into the app. The notes below
+are kept for history.
+
+These fourteen pictures were the battle arenas used behind the 3D sprites in
+battles (desktop app only, v1.6.0–v1.9.0). Each battle picks its arena at random from the
 group that fits the battle's normal Showdown backdrop (snow, water, forest,
 cave, desert, dark, city, meadow), so snow backdrops fight in the snow arenas
 and water backdrops in the water ones.

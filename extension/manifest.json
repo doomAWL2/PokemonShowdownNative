@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Pokémon Showdown! Native",
-  "version": "1.9.0",
+  "version": "2.0.0",
   "description": "The Pokémon Showdown! Native look and tools in Chrome: sidebar, Home, Pokédex, type chart, hover stats and battle layout.",
   "minimum_chrome_version": "111",
   "icons": {
@@ -43,7 +43,7 @@
     },
     {
       "matches": ["https://play.pokemonshowdown.com/*"],
-      "js": ["native-shell.js", "native-ui.js"],
+      "js": ["native-shell.js", "native-battle.js", "native-ui.js"],
       "run_at": "document_idle",
       "world": "MAIN"
     }

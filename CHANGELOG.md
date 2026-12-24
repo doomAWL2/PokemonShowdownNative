@@ -2,6 +2,29 @@
 
 All notable changes to Pokémon Showdown! Native. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions use [Semantic Versioning](https://semver.org/).
 
+## [2.0.0] - 2026-12-24
+
+### Added
+- **Fullscreen battle screen.** When a battle is on screen, the battle fills the whole window: no sidebar, no chat column, and the stage scaled to the largest size that fits the window, centred on a dark backdrop. Two small buttons in the top-left corner open the app sidebar (rooms and menu) and the battle log as drawers over the battle; Esc or a click on the backdrop closes them. The setting **Settings → Battle → Fullscreen battle** turns it off and brings back the classic side-by-side layout with chat.
+- **HP plates in the corners.** The HP bars are white plates in the bottom-left (player) and top-right (opponent) corners of the field: name, ♂/♀, Lv., HP bar with `hp/maxhp`, status chip. Doubles and FFA stack the extra plates and move the team rows up.
+- **Team pokéball rows.** Trainer cards are small rows now: a trainer name chip and a row of pokéball tiles. Hover a tile to see the Pokémon in it when revealed (animated sprite, name, level, types, HP bar and numbers, status, item) or an "Unrevealed Pokémon" card. Hover a trainer name to see the trainer avatar in a popup.
+- **Floating move deck.** Move buttons float over the bottom-right of the arena as a 2 × 2 grid of rounded, type-coloured buttons with PP pills. The Battle / Switch tabs switch between the moves and the team list (mini icons, names, HP bars); a new turn opens the move list right away.
+- **Gimmick button for whatever the format has.** Dynamax, Mega Evolution, Z-Moves, Terastallize and Ultra Burst show as a toggle pill above the moves; Dynamax turns the move list into Max Moves while it is on.
+- **Arena drawn in code.** The stadium is no longer a picture: the viewer draws lit stands with a crowd, an LED board and a lined pitch with perspective mowing stripes, in the colours of the battle's backdrop group (grass, water, snow, cave, city, dark). The old arena pictures are no longer used or shipped.
+- **2D fallback in the new layout.** Pokémon without a 3D model (and all sprites with 3D off) keep their GIF sprite, placed on the near / far ground line in the near / far slot of the fullscreen stage, and their move animations still play from that slot.
+
+### Changed
+- **Fullscreen 3D field.** The near Pokémon stands at x 200 and the opponent at x 470 of the 640-wide stage (further apart than Showdown's 2D slots); doubles and FFA slots spread from there. Sizes come from real height: near 36–56 %, far 24–40 % of the stage height, widest outline 90 %.
+- **Camera fit for every move.** Each model is fitted to its real perspective outline: an extreme-point cloud of all idle poses plus sampled attack, special and hit clips (12 samples per second, at most 24), so every move stays inside the field; the model is centred on its slot with its lowest point on the ground line.
+- **Rotation.** The near Pokémon faces almost straight away (back view) and the opponent almost straight forward, without the strong side angle.
+- The fullscreen stage is laid out by wrapping Showdown's own `PS.chooseBattleLayout` (it returns `overlayControls: true`), so Showdown's move, switch and target controls keep working, restyled.
+- Version bumped to `2.0.0` in `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.lock` and `extension/manifest.json`.
+
+### Fixed
+- The battle stage re-scales on a window resize in fullscreen (Showdown's own breakpoint check would not see the change).
+- Team tiles in fullscreen no longer show the old text tooltip; the native popup replaces it.
+- Empty team slots are hidden and unrevealed slots show a clean pokéball tile.
+
 ## [1.9.0] - 2026-12-24
 
 ### Fixed

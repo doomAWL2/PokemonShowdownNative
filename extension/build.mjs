@@ -31,6 +31,7 @@ fs.mkdirSync(path.join(dist, 'icons'), { recursive: true });
 // Shared code from the native app.
 const copies = [
 	['scripts/native-shell.js', 'native-shell.js'],
+	['scripts/native-battle.js', 'native-battle.js'],
 	['scripts/native-ui.js', 'native-ui.js'],
 	['scripts/native-shell.css', 'native-shell.css'],
 	['scripts/native-ui.css', 'native-ui.css'],

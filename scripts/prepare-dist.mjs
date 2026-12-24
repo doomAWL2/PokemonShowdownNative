@@ -107,6 +107,7 @@ fs.copyFileSync(path.join(root, 'scripts', 'native-shell.css'), path.join(client
 fs.copyFileSync(path.join(root, 'scripts', 'native-ui.js'), path.join(client, 'native', 'native-ui.js'));
 fs.copyFileSync(path.join(root, 'scripts', 'native-ui.css'), path.join(client, 'style', 'native-ui.css'));
 fs.copyFileSync(path.join(root, 'scripts', 'native-3d.js'), path.join(client, 'native', 'native-3d.js'));
+fs.copyFileSync(path.join(root, 'scripts', 'native-battle.js'), path.join(client, 'native', 'native-battle.js'));
 
 // three.js (MIT) and the 3D battle model pack ship under /native/three and
 // /native/pokemon3d. See vendor/pokemon3d/README.md for the model source.
@@ -122,14 +123,9 @@ if (fs.existsSync(packSrc)) {
 	console.log('Copied 3D battle sprite pack (' + fs.readdirSync(packSrc).length + ' files)');
 }
 
-// Battle arena backgrounds (Sword/Shield stadium screenshots) ship under
-// /native/arenas. See vendor/arenas/README.md for the source.
-const arenasSrc = path.join(root, 'vendor', 'arenas');
-if (fs.existsSync(arenasSrc)) {
-	fs.rmSync(path.join(client, 'native', 'arenas'), { recursive: true, force: true });
-	fs.cpSync(arenasSrc, path.join(client, 'native', 'arenas'), { recursive: true });
-	console.log('Copied arena backgrounds (' + fs.readdirSync(arenasSrc).filter(f => /\.jpg$/.test(f)).length + ' files)');
-}
+// The battle arena is drawn in code (scripts/native-3d.js), so no arena
+// pictures are copied. Remove the old ones from an earlier build if present.
+fs.rmSync(path.join(client, 'native', 'arenas'), { recursive: true, force: true });
 
 // Showdex (standalone build) ships under /showdex. It is Showdex v1.4.2
 // (AGPL-3.0): see vendor/showdex/README-native.md for the source and changes.
@@ -183,6 +179,7 @@ html = html.replace(
 	'</body></html>',
 	'\t<script defer src="/data/native-abilities.js"></script>\n' +
 	'\t<script defer src="/data/native-moves.js"></script>\n' +
+	'\t<script defer src="/native/native-battle.js"></script>\n' +
 	'\t<script defer src="/native/native-shell.js"></script>\n' +
 	'\t<script defer src="/native/native-ui.js"></script>\n' +
 	'\t<script defer src="/native/bootstrap.js"></script>\n\n</body></html>'
