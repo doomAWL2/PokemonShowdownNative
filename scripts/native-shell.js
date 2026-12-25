@@ -142,6 +142,7 @@
 	}
 
 	function enhanceBattleRoom(room) {
+		var wasBattle = room.classList.contains('psn-battle-room');
 		room.classList.add('psn-battle-room');
 		// The battle chat is the full-height right column again (v0.5.1).
 		// Remove the old compact corner chat state and its toggle button.
@@ -149,6 +150,11 @@
 		var oldToggle = room.querySelector('.' + CHAT_TOGGLE_CLASS);
 		if (oldToggle && oldToggle.parentNode) oldToggle.parentNode.removeChild(oldToggle);
 		watchChatInput(room);
+		// The room was just marked: let the HUD code run again now that the
+		// battle styles match this room.
+		if (!wasBattle && window.PSNativeUI && typeof window.PSNativeUI.refreshBattleBars === 'function') {
+			window.PSNativeUI.refreshBattleBars();
+		}
 	}
 
 	function enhance() {

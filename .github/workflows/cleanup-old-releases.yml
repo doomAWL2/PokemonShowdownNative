@@ -1,0 +1,32 @@
+# One-time cleanup: deletes the v1.5.0 release, tag and branch so the release
+# can be built again from the fixed commit. Runs once when this file is added
+# to main, then the file is removed again.
+name: Cleanup old releases
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/cleanup-old-releases.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete release, tag and branch v1.5.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          t=v1.5.0
+          echo "== $t"
+          gh release delete "$t" --repo "$REPO" --yes --cleanup-tag || true
+          gh api -X DELETE "repos/$REPO/git/refs/tags/$t" || true
+          gh api -X DELETE "repos/$REPO/git/refs/heads/$t" || true
+          echo "Remaining releases:"
+          gh release list --repo "$REPO" --limit 30

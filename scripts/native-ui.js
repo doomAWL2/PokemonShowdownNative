@@ -3422,16 +3422,20 @@
 		hoverCard.style.top = Math.round(top) + 'px';
 	}
 
-	function showHoverCard(species) {
+	function showHoverHtml(key, html) {
 		var card = ensureHoverCard();
-		if (state.hoverSpecies === species.id && !card.hasAttribute('hidden')) {
+		if (state.hoverSpecies === key && !card.hasAttribute('hidden')) {
 			positionHoverCard(state.mouseX, state.mouseY);
 			return;
 		}
-		state.hoverSpecies = species.id;
-		card.innerHTML = hoverCardHtml(species);
+		state.hoverSpecies = key;
+		card.innerHTML = html;
 		card.removeAttribute('hidden');
 		positionHoverCard(state.mouseX, state.mouseY);
+	}
+
+	function showHoverCard(species) {
+		showHoverHtml(species.id, hoverCardHtml(species));
 	}
 
 	function hideHoverCard() {
@@ -3450,10 +3454,33 @@
 		var target = ev.target;
 		if (!target || !target.closest) return;
 		if (target.closest('#psn-hovercard, #psn-overlay')) return;
+		// A team ball in the battle HUD shows the battle card of the Pokémon
+		// inside it (HP, status, conditions, known info, stats).
+		var ball = target.closest('.innerbattle .teamicons .picon');
+		if (ball) {
+			if (!inBattleRoom(ball)) return;
+			if (!ball.hasAttribute('data-psn-kind')) return;
+			if (ball === state.hoverEl) return;
+			state.mouseX = ev.clientX;
+			state.mouseY = ev.clientY;
+			state.hoverEl = ball;
+			if (state.hoverTimer) clearTimeout(state.hoverTimer);
+			state.hoverTimer = setTimeout(function () {
+				state.hoverTimer = null;
+				if (state.hoverEl !== ball) return;
+				if (!document.body.contains(ball)) return;
+				var stage = ball.closest('.innerbattle');
+				var battle = stage ? battleForStage(stage) : null;
+				if (!battle) return;
+				var html = ballHoverHtml(ball, battle);
+				var key = 'ball:' + (ball.getAttribute('data-psn-side') || '') + ':' +
+					(ball.getAttribute('data-psn-idx') || ball.getAttribute('data-psn-tip') || '');
+				if (html && !state.open) showHoverHtml(key, html);
+			}, 90);
+			return;
+		}
 		var candidate = target.closest('.picon, .switchmenu button, .battle-log .battle-history, .battle-log .chat');
 		if (!candidate) return;
-		// The team balls in the battle HUD have their own small hover tip.
-		if (candidate.matches && candidate.matches('.innerbattle .teamicons .picon')) return;
 		if (!inBattleRoom(candidate)) return;
 		if (candidate === state.hoverEl) return;
 		state.mouseX = ev.clientX;
@@ -3502,11 +3529,99 @@
 	/* Battle HUD: doubles stat bars and the Poké Ball team row            */
 	/* ------------------------------------------------------------------ */
 
-	// Doubles and FFA: Showdown stacks the two stat bars of one side 22 px
-	// apart. Move the name, the status/stat-boost chips and the HP badge of
-	// each bar into one header row (with the HP track below it), so the panel
-	// is 22 px tall, stacked panels never cover each other, and a long name
-	// shortens instead of running under the chips or the HP badge.
+	// Doubles and FFA: Showdown stacks the two bars of one side 22 px apart.
+	// native-ui.js puts the name and the HP badge in a header row, the status
+	// and stat-change chips on their own line below it (wrapping inside the
+	// panel), and the HP track below that. A long name never runs under the
+	// chips. The bars keep Showdown's own left/top values; the lower bar of
+	// each side is shifted down with a transform when the upper bar grows, so
+	// stacked bars never cover each other.
+	var BOOST_STATS = { atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe', accuracy: 'Acc', evasion: 'Eva' };
+	var STATUS_LABELS = { brn: 'BRN', psn: 'PSN', tox: 'TOX', par: 'PAR', slp: 'SLP', frz: 'FRZ' };
+	var EFFECT_LABELS = {
+		charged: 'Charged', confusion: 'Confused', leechseed: 'Leech Seed', partiallytrapped: 'Partially Trapped',
+		perishsong: 'Perish Song', smackdown: 'Smack Down', focusenergy: 'Focus Energy', aquaring: 'Aqua Ring',
+		ingrain: 'Ingrain', magnetrise: 'Magnet Rise', telekinesis: 'Telekinesis', stockpile: 'Stockpiled',
+		flashfire: 'Flash Fire', slowstart: 'Slow Start', truant: 'Truant', disable: 'Disabled', encore: 'Encored',
+		taunt: 'Taunted', torment: 'Tormented', imprison: 'Imprison', healblock: 'Heal Block', embargo: 'Embargo',
+		attract: 'Infatuated', nightmare: 'Nightmare', curse: 'Cursed', substitute: 'Substitute', protect: 'Protected',
+		endure: 'Enduring', banefulbunker: 'Baneful Bunker', spikyshield: 'Spiky Shield', obstruct: 'Obstruct',
+		silktrap: 'Silk Trap', burningbulwark: 'Burning Bulwark', kingsshield: "King's Shield", roost: 'Roost',
+		yawn: 'Yawn', destinybond: 'Destiny Bond', bide: 'Bide', uproar: 'Uproar', rollout: 'Rollout',
+		iceball: 'Ice Ball', twoturnmove: 'Charging', choicelock: 'Choice locked', meanlook: 'Mean Look',
+		block: 'Block', spiderweb: 'Spider Web', octolock: 'Octolocked', noescape: 'Trapped', trapped: 'Trapped',
+		dynamax: 'Dynamaxed', glaiverush: 'Glaive Rush', mustrecharge: 'Recharging', typechange: 'Type changed',
+	};
+	var HIDDEN_EFFECTS = { itemremoved: 1, abilityremoved: 1, typeadd: 1, formechange: 1 };
+	var BAD_EFFECTS = {
+		confusion: 1, leechseed: 1, partiallytrapped: 1, perishsong: 1, yawn: 1, curse: 1, nightmare: 1, attract: 1,
+		taunt: 1, encore: 1, disable: 1, torment: 1, imprison: 1, healblock: 1, embargo: 1, smackdown: 1,
+	};
+	var GOOD_EFFECTS = {
+		focusenergy: 1, flashfire: 1, stockpile: 1, charged: 1, aquaring: 1, ingrain: 1, magnetrise: 1,
+		substitute: 1, protect: 1, endure: 1, roost: 1,
+	};
+
+	function effectLabel(id) {
+		id = toId(id);
+		if (!id) return '';
+		if (EFFECT_LABELS[id]) return EFFECT_LABELS[id];
+		var tables = [window.BattleMovedex, window.BattleAbilities, window.BattleItems, window.BattlePokedex];
+		for (var i = 0; i < tables.length; i++) {
+			var table = tables[i];
+			if (table && table[id] && table[id].name) return table[id].name;
+		}
+		return id.charAt(0).toUpperCase() + id.slice(1);
+	}
+
+	function boostText(stage) {
+		var value = stage > 0 ? (2 + stage) / 2 : 2 / (2 - stage);
+		return String(+value.toFixed(2)) + '×';
+	}
+
+	// Everything that is currently on a Pokémon: status condition, stat
+	// changes and every volatile / turn / move condition (Charged, Confused,
+	// Leech Seed, Taunt, ...), as small chips.
+	function battleConditions(poke) {
+		var list = [];
+		if (!poke) return list;
+		if (poke.status && STATUS_LABELS[poke.status]) {
+			list.push({ cls: poke.status, label: STATUS_LABELS[poke.status] });
+		}
+		for (var stat in BOOST_STATS) {
+			if (!Object.prototype.hasOwnProperty.call(BOOST_STATS, stat)) continue;
+			var stage = poke.boosts ? poke.boosts[stat] : 0;
+			if (stage) list.push({ cls: stage > 0 ? 'good' : 'bad', label: boostText(stage) + ' ' + BOOST_STATS[stat] });
+		}
+		var groups = [poke.volatiles, poke.turnstatuses, poke.movestatuses];
+		var seen = {};
+		for (var g = 0; g < groups.length; g++) {
+			var group = groups[g];
+			if (!group) continue;
+			for (var id in group) {
+				if (!Object.prototype.hasOwnProperty.call(group, id)) continue;
+				if (seen[id] || HIDDEN_EFFECTS[id]) continue;
+				seen[id] = 1;
+				var cls = BAD_EFFECTS[id] ? 'bad' : GOOD_EFFECTS[id] ? 'good' : 'neutral';
+				list.push({ cls: cls, label: effectLabel(id) });
+			}
+		}
+		return list;
+	}
+
+	// Showdown writes unknown effect tags as [[id]] (for example [[charged]]
+	// for Bellibolt's Electromorphosis). Give them a readable name.
+	function polishStatusChips(stage) {
+		var spans = stage.querySelectorAll('.statbar .status span');
+		for (var i = 0; i < spans.length; i++) {
+			var span = spans[i];
+			var m = /^\s*\[\[([^\]]+)\]\]\s*$/.exec(span.textContent || '');
+			if (!m) continue;
+			var label = effectLabel(m[1]);
+			if (label) span.textContent = label;
+		}
+	}
+
 	function restructureStatbars(stage) {
 		var doubles = !!stage.querySelector('.statbar.rightstatbar');
 		var bars = stage.querySelectorAll('.statbar');
@@ -3518,14 +3633,15 @@
 				var oldHead = bar.querySelector(':scope > .psn-barhead');
 				if (oldHead) {
 					var oldStrong = oldHead.querySelector('strong');
-					var oldStatus = oldHead.querySelector('.status');
 					var oldHp = oldHead.querySelector('.hptext');
 					if (oldStrong) bar.insertBefore(oldStrong, oldHead);
 					if (oldHp) hpbar.insertBefore(oldHp, hpbar.firstChild);
-					if (oldStatus) hpbar.appendChild(oldStatus);
 					oldHead.parentNode.removeChild(oldHead);
 				}
+				var oldStatus = bar.querySelector(':scope > .status');
+				if (oldStatus) hpbar.appendChild(oldStatus);
 				bar.classList.remove('psn-dbl');
+				bar.style.removeProperty('--psn-dbl-shift');
 				continue;
 			}
 			var head = bar.querySelector(':scope > .psn-barhead');
@@ -3536,61 +3652,114 @@
 			}
 			var strong = bar.querySelector(':scope > strong');
 			if (strong && strong.parentNode !== head) head.appendChild(strong);
-			var status = hpbar.querySelector(':scope > .status') || bar.querySelector('.status');
-			if (status && status.parentNode !== head) head.appendChild(status);
 			var hptext = hpbar.querySelector(':scope > .hptext') || bar.querySelector('.hptext');
 			if (hptext && hptext.parentNode !== head) head.appendChild(hptext);
+			var status = bar.querySelector(':scope > .status') || hpbar.querySelector(':scope > .status');
+			if (status && status.parentNode !== bar) bar.insertBefore(status, hpbar);
 			if (!bar.classList.contains('psn-dbl')) bar.classList.add('psn-dbl');
+		}
+		if (doubles) layoutDoublesBars(stage);
+	}
+
+	// Extra space the lower bar of each side needs when the upper bar is
+	// taller than the default 22 px stacking step.
+	function layoutDoublesBars(stage) {
+		// Your side (rstatbar): slot 0 (leftstatbar) is the upper bar, slot 1
+		// (rightstatbar) the lower one. Opponent (lstatbar): slot 1 is upper.
+		var pairs = [
+			[stage.querySelector('.statbar.psn-dbl.rstatbar.leftstatbar'), stage.querySelector('.statbar.psn-dbl.rstatbar.rightstatbar'), 22],
+			[stage.querySelector('.statbar.psn-dbl.lstatbar.rightstatbar'), stage.querySelector('.statbar.psn-dbl.lstatbar.leftstatbar'), 24],
+		];
+		for (var i = 0; i < pairs.length; i++) {
+			var upper = pairs[i][0];
+			var lower = pairs[i][1];
+			if (!upper || !lower) continue;
+			var value = Math.max(0, Math.ceil(upper.offsetHeight + 2 - pairs[i][2]));
+			if (lower.style.getPropertyValue('--psn-dbl-shift') !== value + 'px') {
+				lower.style.setProperty('--psn-dbl-shift', value + 'px');
+			}
+		}
+	}
+
+	function battleForStage(stage) {
+		var room = stage.closest('.ps-room');
+		var roomid = room && room.id ? room.id.replace(/^room-/, '') : '';
+		var psRoom = roomid && window.PS && PS.rooms ? PS.rooms[roomid] : null;
+		return (psRoom && psRoom.battle) || null;
+	}
+
+	// Wrap the two .teamicons groups of a team in one .psn-ballrow so they
+	// share one pill; the name label sits below it.
+	function layoutTeamHud(stage) {
+		var trainers = stage.querySelectorAll('.leftbar > .trainer, .rightbar > .trainer');
+		for (var i = 0; i < trainers.length; i++) {
+			var trainer = trainers[i];
+			var rows = trainer.querySelectorAll(':scope > .teamicons');
+			if (rows.length && !trainer.querySelector(':scope > .psn-ballrow')) {
+				var row = document.createElement('div');
+				row.className = 'psn-ballrow';
+				trainer.insertBefore(row, rows[0]);
+				for (var r = 0; r < rows.length; r++) row.appendChild(rows[r]);
+			}
 		}
 	}
 
 	// Turn each team slot into a small Poké Ball: red for a healthy Pokémon,
 	// yellow when it has a status condition, grey when it has fainted. Hover
 	// text comes from the battle data; never-revealed Pokémon only say so.
+	// Your own team always resolves from the battle data, so it never says
+	// "Not revealed".
 	function tagTeamHud(stage) {
-		var room = stage.closest('.ps-room');
-		var roomid = room && room.id ? room.id.replace(/^room-/, '') : '';
-		var psRoom = roomid && window.PS && PS.rooms ? PS.rooms[roomid] : null;
-		var battle = psRoom && psRoom.battle;
-		var icons = stage.querySelectorAll('.teamicons .picon');
-		for (var i = 0; i < icons.length; i++) {
-			var icon = icons[i];
-			var kind = icon.getAttribute('data-psn-kind');
-			if (!kind) {
-				var tooltip = icon.getAttribute('data-tooltip');
-				var title = icon.getAttribute('title');
-				var label = icon.getAttribute('aria-label');
-				if (tooltip) kind = 'poke';
-				else if (title || label) kind = 'hidden';
-				else kind = 'empty';
-				icon.setAttribute('data-psn-kind', kind);
-				// The browser's own title tip would show on top of ours.
-				if (title) icon.removeAttribute('title');
-			}
-			var cls = '';
-			var tip = '';
-			if (kind === 'empty') {
-				cls = 'psn-ball-empty';
-			} else if (kind === 'hidden') {
-				var hiddenLabel = icon.getAttribute('aria-label') || '';
-				tip = /illusion/i.test(hiddenLabel) ? 'Unrevealed Illusion user' : 'Not revealed';
-			} else {
+		var battle = battleForStage(stage);
+		var trainers = stage.querySelectorAll('.leftbar > .trainer, .rightbar > .trainer');
+		for (var t = 0; t < trainers.length; t++) {
+			var trainer = trainers[t];
+			var ownTrainer = trainer.classList.contains('trainer-near');
+			var icons = trainer.querySelectorAll('.teamicons .picon');
+			for (var i = 0; i < icons.length; i++) {
+				var icon = icons[i];
 				var code = icon.getAttribute('data-tooltip') || '';
 				var m = /^pokemon\|(\d+)\|(\d+)(?:\|(.+))?$/.exec(code);
-				var poke = null;
-				if (m && battle && battle.sides) {
-					var side = battle.sides[+m[1]];
-					if (side && side.pokemon) poke = side.pokemon[+m[2]];
+				var raw = icon.getAttribute('data-psn-raw');
+				if (!raw) {
+					if (m) raw = m[3] === 'illusion' ? 'illusion' : 'poke';
+					else {
+						var title = icon.getAttribute('title') || '';
+						var label = icon.getAttribute('aria-label') || '';
+						if (/illusion/i.test(title + ' ' + label)) raw = 'illusion';
+						else if (title || label) raw = 'unrevealed';
+						else raw = 'empty';
+						icon.setAttribute('data-psn-raw', raw);
+						if (title) icon.removeAttribute('title');
+					}
 				}
-				if (m && m[3] === 'illusion') {
-					tip = 'Illusion user';
-				} else if (poke) {
+				var kind = raw;
+				var side = null;
+				var idx = -1;
+				if (m && m[3] !== 'illusion' && battle && battle.sides) {
+					side = battle.sides[+m[1]] || null;
+					idx = +m[2];
+				} else if (ownTrainer && battle && battle.nearSide) {
+					side = battle.nearSide;
+					idx = i;
+					kind = 'poke';
+				}
+				var poke = side && side.pokemon && idx >= 0 ? side.pokemon[idx] : null;
+				var cls = '';
+				var tip = '';
+				if (kind === 'empty') {
+					cls = 'psn-ball-empty';
+				} else if (kind === 'illusion') {
+					tip = 'Unrevealed Illusion user';
+				} else if (kind !== 'poke' || !poke) {
+					tip = 'Not revealed';
+				} else {
 					var fainted = !!poke.fainted || (!!poke.ident && poke.maxhp > 0 && poke.hp <= 0);
-					var name = poke.name || poke.speciesForme || '';
-					if (name && poke.speciesForme && name !== poke.speciesForme) {
+					var name = poke.name || poke.speciesForme || 'Pokémon';
+					if (poke.name && poke.speciesForme && poke.name !== poke.speciesForme) {
 						name += ' (' + poke.speciesForme + ')';
 					}
-					var parts = [name || 'Pokémon'];
+					var parts = [name];
 					if (poke.level) parts.push('L' + poke.level);
 					if (fainted) {
 						cls = 'psn-ball-fainted';
@@ -3601,24 +3770,120 @@
 					}
 					if (poke.status) {
 						if (!fainted) cls = 'psn-ball-status';
-						parts.push(String(poke.status).toUpperCase());
+						parts.push(STATUS_LABELS[poke.status] || String(poke.status).toUpperCase());
 					}
 					tip = parts.join(' · ');
-				} else {
-					tip = icon.getAttribute('aria-label') || '';
 				}
+				icon.classList.remove('psn-ball-status', 'psn-ball-fainted', 'psn-ball-empty', 'has-tooltip');
+				if (cls) icon.classList.add(cls);
+				if (kind === 'poke' && poke) {
+					icon.setAttribute('data-psn-side', String(side.n));
+					icon.setAttribute('data-psn-idx', String(idx));
+				} else {
+					icon.removeAttribute('data-psn-side');
+					icon.removeAttribute('data-psn-idx');
+				}
+				icon.setAttribute('data-psn-kind', kind);
+				if (tip) icon.setAttribute('data-psn-tip', tip);
+				else icon.removeAttribute('data-psn-tip');
 			}
-			icon.classList.remove('psn-ball-status', 'psn-ball-fainted', 'psn-ball-empty', 'has-tooltip');
-			if (cls) icon.classList.add(cls);
-			if (tip) icon.setAttribute('data-psn-tip', tip);
-			else icon.removeAttribute('data-psn-tip');
 		}
 	}
 
+	function knownRow(label, value) {
+		return '<div class="psn-hc-row"><span>' + esc(label) + '</span><b>' + esc(value) + '</b></div>';
+	}
+
+	// Hover card for a team ball: what is inside the ball right now (HP,
+	// status, stat changes, every other condition) plus the known info
+	// (ability, item, Tera type, moves) and the stats. Your own Pokémon show
+	// their full set from the battle request.
+	function ballHoverHtml(icon, battle) {
+		var kind = icon.getAttribute('data-psn-kind') || '';
+		var tipText = icon.getAttribute('data-psn-tip') || 'Not revealed';
+		if (kind !== 'poke') {
+			return '<div class="psn-hc-head"><div class="psn-hc-title"><div class="psn-hc-name">' + esc(tipText) + '</div></div></div>';
+		}
+		var side = battle.sides[+icon.getAttribute('data-psn-side')];
+		var idx = +icon.getAttribute('data-psn-idx');
+		if (!side || !side.pokemon || !side.pokemon[idx]) return '';
+		var poke = side.pokemon[idx];
+		var own = side === battle.nearSide;
+		var server = own && battle.myPokemon ? battle.myPokemon[idx] : null;
+		var speciesId = toId(poke.speciesForme || poke.name || '');
+		var species = dexEntry(speciesId) || { name: poke.speciesForme || poke.name || 'Pokémon', types: [], baseStats: {} };
+		var name = poke.name || poke.speciesForme || 'Pokémon';
+		var nick = poke.name && poke.speciesForme && poke.name !== poke.speciesForme
+			? ' <span class="psn-hc-sub">(' + esc(poke.speciesForme) + ')</span>' : '';
+		var lvl = poke.level ? ' <span class="psn-hc-sub">L' + poke.level + '</span>' : '';
+		var html = '<div class="psn-hc-head">' +
+			spriteImgHtml(species, 'animated', 'psn-hc-sprite', '') +
+			'<div class="psn-hc-title"><div class="psn-hc-name">' + esc(name) + nick + lvl + '</div>' +
+			'<div class="psn-hc-types">' + (species.types || []).map(typeBadge).join('') +
+			(own ? '<span class="psn-hc-own">Your team</span>' : '') + '</div></div>' +
+			'</div>';
+		var fainted = !!poke.fainted || (!!poke.ident && poke.maxhp > 0 && poke.hp <= 0);
+		var hpPct = 0;
+		var hpKnown = poke.maxhp > 0 && (own || !!poke.ident || poke.hp !== 1000);
+		if (poke.maxhp > 0) hpPct = poke.hp >= poke.maxhp ? 100 : Math.max(0, Math.ceil(100 * poke.hp / poke.maxhp));
+		var state = '';
+		if (fainted) {
+			state += '<span class="psn-hc-fainted">Fainted</span>';
+		} else if (hpKnown) {
+			state += '<span class="psn-hc-hpbar"><span class="' + (hpPct > 50 ? 'good' : hpPct > 20 ? 'warn' : 'bad') +
+				'" style="width:' + Math.max(2, hpPct) + '%"></span></span>' +
+				'<b class="psn-hc-hpnum">' + (own && poke.maxhp !== 1000 ? poke.hp + ' / ' + poke.maxhp + ' · ' : '') + hpPct + '%</b>';
+		}
+		html += '<div class="psn-hc-state">' + state + '</div>';
+		var conds = battleConditions(poke);
+		if (conds.length) {
+			html += '<div class="psn-hc-chips">' + conds.map(function (c) {
+				return '<span class="psn-hc-chip psn-hc-' + c.cls + '">' + esc(c.label) + '</span>';
+			}).join('') + '</div>';
+		}
+		var ability = (server && (server.ability || server.baseAbility)) || poke.ability || poke.baseAbility || '';
+		if (ability === '(suppressed)') ability = 'Suppressed';
+		var item = (server && server.item) || poke.item || '';
+		if (/^\(/.test(item)) item = '';
+		var tera = (server && (server.terastallized || server.teraType)) || poke.terastallized || poke.teraType || '';
+		var moves = [];
+		if (server && server.moves && server.moves.length) moves = server.moves.slice();
+		else if (poke.moveTrack) {
+			for (var i = 0; i < poke.moveTrack.length; i++) {
+				var mv = String(poke.moveTrack[i][0] || '');
+				if (!mv || mv.charAt(0) === '*') continue;
+				var mid = toId(mv);
+				if (mid && moves.indexOf(mid) < 0) moves.push(mid);
+			}
+		}
+		var moveNames = moves.map(effectLabel);
+		html += '<div class="psn-hc-known">' +
+			knownRow('Ability', ability ? effectLabel(ability) : 'Unknown') +
+			knownRow('Item', item ? effectLabel(item) : 'Unknown') +
+			knownRow('Tera', tera ? effectLabel(tera) : 'Unknown') +
+			knownRow('Moves', moveNames.length ? moveNames.join(' · ') : 'Unknown') +
+			'</div>';
+		if (server && server.stats) {
+			var statKeys = [['atk', 'Atk'], ['def', 'Def'], ['spa', 'SpA'], ['spd', 'SpD'], ['spe', 'Spe']];
+			var statHtml = '<div class="psn-hc-stats">';
+			for (var s = 0; s < statKeys.length; s++) {
+				var sv = server.stats[statKeys[s][0]];
+				statHtml += '<div class="psn-hc-stat"><small>' + statKeys[s][1] + '</small><b>' + (sv == null ? '–' : sv) + '</b></div>';
+			}
+			statHtml += '</div>';
+			html += '<div class="psn-hc-section">Current stats</div>' + statHtml;
+		} else {
+			html += '<div class="psn-hc-section">Base stats</div>' + statBarsHtml(species);
+		}
+		return html;
+	}
+
 	function refreshBattleHuds() {
-		var stages = document.querySelectorAll('.psn-battle-room .innerbattle');
+		var stages = document.querySelectorAll('.ps-room .innerbattle');
 		for (var i = 0; i < stages.length; i++) {
 			restructureStatbars(stages[i]);
+			polishStatusChips(stages[i]);
+			layoutTeamHud(stages[i]);
 			tagTeamHud(stages[i]);
 		}
 	}
