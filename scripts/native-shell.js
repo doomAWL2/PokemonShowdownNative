@@ -121,6 +121,26 @@
 	/* Battle rooms                                                     */
 	/* ---------------------------------------------------------------- */
 
+	// Measure the battle chat input, so the battle log always ends exactly
+	// above it and the newest chat line is never covered by the input box.
+	function watchChatInput(room) {
+		var add = room.querySelector('.chat-log-add');
+		if (!add) return;
+		var apply = function () {
+			var h = Math.ceil(add.getBoundingClientRect().height);
+			if (h < 20) return;
+			if (room.style.getPropertyValue('--psn-chat-input-h') !== h + 'px') {
+				room.style.setProperty('--psn-chat-input-h', h + 'px');
+			}
+		};
+		apply();
+		if (window.ResizeObserver && !add.__psnChatInputRO) {
+			var ro = new ResizeObserver(apply);
+			ro.observe(add);
+			add.__psnChatInputRO = ro;
+		}
+	}
+
 	function enhanceBattleRoom(room) {
 		room.classList.add('psn-battle-room');
 		// The battle chat is the full-height right column again (v0.5.1).
@@ -128,6 +148,7 @@
 		room.classList.remove('psn-battle-corner', 'psn-battle-chat-hidden');
 		var oldToggle = room.querySelector('.' + CHAT_TOGGLE_CLASS);
 		if (oldToggle && oldToggle.parentNode) oldToggle.parentNode.removeChild(oldToggle);
+		watchChatInput(room);
 	}
 
 	function enhance() {

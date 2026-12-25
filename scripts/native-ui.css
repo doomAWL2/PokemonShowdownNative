@@ -3264,237 +3264,361 @@ body.psn-compact-chat .battle-log .inner {
 	color: #c7ced9;
 }
 
-/* Doubles and FFA: Showdown stacks the two bars of one side 22 px apart, so
- * the panels use a compact single-row layout. Names, bars and the HP badge
- * stay in view, and the status labels sit in the name row on the left. The
- * bars keep Showdown's own left/top values. */
-.innerbattle:has(.statbar.rightstatbar) .statbar {
+/* Doubles and FFA: Showdown stacks the two bars of one side 22 px apart.
+ * native-ui.js moves the name, the status/stat-boost chips and the HP badge
+ * into one header row and keeps the HP track below it, so the whole panel is
+ * 22 px tall and stacked bars never cover each other. A long name shortens
+ * with "..." instead of running under the chips or the HP badge. The bars
+ * keep Showdown's own left/top values. */
+.innerbattle .statbar.psn-dbl {
+	box-sizing: border-box;
 	min-height: 0;
-	padding: 2px 6px;
+	padding: 0 6px;
 }
 
-.innerbattle:has(.statbar.rightstatbar) .statbar strong {
-	margin-bottom: 1px;
-	font-size: 10px;
-	line-height: 1.15;
-}
-
-.innerbattle:has(.statbar.rightstatbar) .statbar strong small {
-	font-size: 8px;
-}
-
-.innerbattle:has(.statbar.rightstatbar) .statbar .hpbar .hptext {
-	top: -13px;
+.innerbattle .statbar.psn-dbl .psn-barhead {
+	display: flex;
+	align-items: center;
+	gap: 2px;
 	height: 12px;
-	min-width: 30px;
+	min-width: 0;
+}
+
+.innerbattle .statbar.psn-dbl .psn-barhead strong {
+	display: block;
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+	font-size: 10px;
+	line-height: 12px;
+	text-align: left;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.innerbattle .statbar.psn-dbl .psn-barhead strong small {
 	font-size: 8px;
-	line-height: 10px;
 }
 
-.innerbattle:has(.statbar.rightstatbar) .statbar .hpbar .status,
-.innerbattle:has(.statbar.rightstatbar) .statbar .hpbar .status:not(:empty) {
-	position: absolute;
-	left: 0;
-	top: -13px;
-	margin-top: 0;
-}
-
-.innerbattle:has(.statbar.rightstatbar) .statbar .status span {
-	padding: 1px 3px;
-	margin-right: 1px;
+.innerbattle .statbar.psn-dbl .psn-barhead .status,
+.innerbattle .statbar.psn-dbl .psn-barhead .status:not(:empty) {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	flex: 0 0 auto;
+	position: static;
+	margin: 0;
+	min-height: 0;
 	font-size: 7px;
 }
 
+.innerbattle .statbar.psn-dbl .psn-barhead .status:empty {
+	display: none;
+}
+
+.innerbattle .statbar.psn-dbl .psn-barhead .status span {
+	margin-right: 0;
+	padding: 1px 3px;
+	font-size: 7px;
+	line-height: 1.2;
+}
+
+.innerbattle .statbar.psn-dbl .psn-barhead .hptext {
+	position: static;
+	top: auto;
+	right: auto;
+	left: auto;
+	display: block;
+	flex: 0 0 auto;
+	box-sizing: border-box;
+	width: auto;
+	min-width: 30px;
+	height: 12px;
+	padding: 0 3px;
+	background: rgba(255, 255, 255, 0.12);
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 1px;
+	color: #ffffff;
+	text-shadow: none;
+	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif);
+	font-size: 8px;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	line-height: 10px;
+	text-align: center;
+}
+
+.innerbattle .statbar.psn-dbl .hpbar {
+	box-sizing: border-box;
+	width: 150px;
+	height: 8px;
+	padding: 1px 0 0;
+}
+
+.innerbattle .statbar.psn-dbl .hpbar::before {
+	height: 8px;
+}
+
+.innerbattle .statbar.psn-dbl .hpbar .prevhp {
+	height: 6px;
+	transform: none;
+}
+
+.innerbattle .statbar.psn-dbl .hpbar .hp {
+	height: 6px;
+}
+
 /* ------------------------------------------------------------------ */
-/* Battle side banners: trainer name, avatar and team                  */
+/* Battle team HUD: small Poké Ball rows inside the battle field       */
 /* ------------------------------------------------------------------ */
 
+/* Showdown's leftbar and rightbar become small overlays in the battle
+ * corners: your ball row at the bottom-left, the opponent's at the
+ * top-right. Only the look changes: the field, the Pokémon sprites and
+ * the stat bars keep the positions Showdown gives them. */
 .innerbattle > .leftbar,
 .innerbattle > .rightbar {
-	height: 100%;
+	position: absolute;
+	top: auto;
+	right: auto;
+	bottom: auto;
+	left: auto;
+	width: auto;
+	height: auto;
 	display: flex;
 	flex-direction: column;
+	gap: 3px;
 	padding: 0;
-	background: linear-gradient(180deg, rgba(9, 12, 17, 0.88) 0%, rgba(9, 12, 17, 0.7) 55%, rgba(9, 12, 17, 0.84) 100%);
-	backdrop-filter: blur(5px) saturate(1.15);
+	background: none;
 	border: 0;
+	box-shadow: none;
 	color: #ffffff;
-	box-sizing: border-box;
-	overflow: hidden;
-	z-index: 2;
+	overflow: visible;
+	pointer-events: none;
+	z-index: 6;
 }
 
 .innerbattle > .leftbar {
-	box-shadow: inset 0 3px 0 var(--ps-accent), 4px 0 18px rgba(0, 0, 0, 0.28);
+	left: 6px;
+	bottom: 5px;
+	align-items: flex-start;
 }
 
 .innerbattle > .rightbar {
-	box-shadow: inset 0 3px 0 var(--ps-accent-2), -4px 0 18px rgba(0, 0, 0, 0.28);
+	right: 6px;
+	top: 4px;
+	align-items: flex-end;
 }
 
 .innerbattle > .leftbar > .trainer,
 .innerbattle > .rightbar > .trainer {
 	position: relative;
-	left: auto;
+	top: auto;
 	right: auto;
 	bottom: auto;
-	flex: 1 1 0;
-	min-height: 0;
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	align-content: start;
-	justify-items: center;
-	column-gap: 2px;
-	row-gap: 0;
+	left: auto;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	width: auto;
+	height: auto;
 	margin: 0;
-	padding: 10px 4px 8px;
-	text-align: center;
-	box-sizing: border-box;
-	overflow: hidden;
+	padding: 1px 5px;
+	background: linear-gradient(180deg, rgba(9, 12, 17, 0.84) 0%, rgba(9, 12, 17, 0.68) 100%);
+	backdrop-filter: blur(4px) saturate(1.1);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	border-radius: 1px;
+	box-shadow: 0 2px 0 rgba(0, 0, 0, 0.32);
+	color: #ffffff;
+	text-align: left;
+	white-space: nowrap;
+	overflow: visible;
+	pointer-events: auto;
 }
 
-.innerbattle .trainer > strong,
-.innerbattle .trainer > .trainersprite,
-.innerbattle .trainer > .badges {
-	grid-column: 1 / -1;
+.innerbattle > .leftbar > .trainer {
+	box-shadow: inset 0 -2px 0 var(--ps-accent), 0 2px 0 rgba(0, 0, 0, 0.32);
 }
 
-/* Small label above the name: which side of the battle this card belongs to. */
-.innerbattle .trainer::before {
-	grid-column: 1 / -1;
-	display: block;
-	margin-bottom: 4px;
-	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif);
-	font-size: 7px;
-	font-weight: 800;
-	letter-spacing: 0.16em;
-	line-height: 1;
-	text-transform: uppercase;
+.innerbattle > .rightbar > .trainer {
+	box-shadow: inset 0 2px 0 var(--ps-accent-2), 0 2px 0 rgba(0, 0, 0, 0.32);
 }
 
-.innerbattle .leftbar .trainer::before {
-	content: "Your team";
-	color: var(--ps-accent);
-}
-
-.innerbattle .rightbar .trainer::before {
-	content: "Opponent";
-	color: var(--ps-accent-2);
-}
-
+/* Tiny trainer name. Hover it to see the avatar. */
 .innerbattle .trainer > strong {
 	display: block;
-	max-width: 100%;
-	margin: 0 0 7px;
-	padding: 0 2px;
-	font-family: var(--ps-font-display, var(--ps-font, sans-serif));
-	font-size: 11px;
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 40px;
+	margin: 0;
+	padding: 0;
+	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif);
+	font-size: 8px;
 	font-weight: 700;
-	letter-spacing: 0.01em;
-	line-height: 1.2;
+	letter-spacing: 0.04em;
+	line-height: 12px;
 	color: #ffffff;
-	text-shadow: none;
+	text-shadow: 0 1px 1px rgba(0, 0, 0, 0.6);
+	text-transform: uppercase;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	box-sizing: border-box;
 }
 
+/* Your side: balls first, then the name. Opponent: name first, then balls. */
+.innerbattle .leftbar .trainer > strong { order: 2; }
+.innerbattle .leftbar .trainer > .teamicons { order: 1; }
+.innerbattle .rightbar .trainer > strong { order: 1; }
+.innerbattle .rightbar .trainer > .teamicons { order: 2; }
+
+/* The avatar shows only while the tiny name is hovered. */
 .innerbattle .trainer > .trainersprite {
-	position: relative;
-	width: 66px;
-	height: 66px;
+	display: none;
+	position: absolute;
+	width: 64px;
+	height: 64px;
 	max-width: none;
 	max-height: none;
-	margin: 0 auto 10px;
-	background-color: rgba(255, 255, 255, 0.07);
+	margin: 0;
+	padding: 0;
+	background-color: rgba(9, 12, 17, 0.92);
 	background-repeat: no-repeat;
 	background-position: center bottom;
 	background-size: contain;
 	border: 1px solid rgba(255, 255, 255, 0.22);
 	border-radius: 1px;
-	box-shadow: 0 3px 0 rgba(0, 0, 0, 0.38), inset 0 0 0 2px rgba(0, 0, 0, 0.3);
-	box-sizing: border-box;
-	opacity: 1;
+	box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+	opacity: 1 !important;
+	pointer-events: none;
+	z-index: 20;
 }
 
-/* Team colour strip along the bottom of the portrait. */
-.innerbattle .trainer > .trainersprite::after {
-	content: "";
-	position: absolute;
-	left: -1px;
-	right: -1px;
-	bottom: -1px;
-	height: 3px;
+.innerbattle .trainer > strong:hover + .trainersprite {
+	display: block;
 }
 
-.innerbattle .leftbar .trainer > .trainersprite::after {
-	background: var(--ps-accent);
+.innerbattle .leftbar .trainer > .trainersprite {
+	left: 0;
+	top: auto;
+	bottom: calc(100% + 5px);
 }
 
-.innerbattle .rightbar .trainer > .trainersprite::after {
-	background: var(--ps-accent-2);
+.innerbattle .rightbar .trainer > .trainersprite {
+	top: calc(100% + 5px);
+	bottom: auto;
+	left: auto;
+	right: 0;
 }
 
 .innerbattle .trainer > .badges {
-	display: flex;
-	justify-content: center;
-	gap: 2px;
-	margin: -4px 0 6px;
+	display: none;
 }
 
-.innerbattle .trainer > .badges img {
-	width: 14px !important;
-	height: 14px !important;
-	padding: 0 !important;
-}
-
-/* Team grid: the two icon rows become two columns of three slots. */
+/* Both icon rows of a team become one row of Poké Balls. */
 .innerbattle .trainer > .teamicons {
 	display: flex;
-	flex-direction: column;
+	flex-direction: row;
 	align-items: center;
-	gap: 3px;
+	gap: 0;
 	width: auto;
 	height: auto;
 	margin: 0;
-	padding: 8px 0 0;
-	border-top: 1px solid rgba(255, 255, 255, 0.14);
+	padding: 0;
+	border: 0;
 }
 
-/* The client appends an empty icon row after every six slots. */
 .innerbattle .trainer > .teamicons:empty {
 	display: none;
 }
 
+/* Each team slot is a small Poké Ball from Showdown's own ball sheet:
+ * red for a healthy Pokémon, yellow when it has a status condition and
+ * grey when it has fainted. native-ui.js sets the state class and hides
+ * empty team slots. */
 .innerbattle .trainer .picon {
+	position: relative;
 	display: block;
-	width: 40px;
-	height: 30px;
+	flex: 0 0 auto;
+	width: 18px;
+	height: 14px;
 	margin: 0;
 	padding: 0;
-	background-color: rgba(10, 14, 20, 0.45) !important;
-	border: 1px solid rgba(255, 255, 255, 0.16);
-	border-radius: 1px;
-	box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
-	box-sizing: content-box;
-	image-rendering: pixelated;
+	background-color: transparent !important;
+	background-image: url(https://play.pokemonshowdown.com/sprites/pokemonicons-pokeball-sheet.png) !important;
+	background-repeat: no-repeat !important;
+	background-size: 84px 21px !important;
+	background-position: -5px -3.5px !important;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+	image-rendering: auto;
+	opacity: 1 !important;
+	filter: none !important;
+	cursor: default;
 }
 
-/* Doubles / FFA: two trainer cards share the bar, so keep them compact. */
-.innerbattle .leftbar:has(.trainer + .trainer) .trainer,
-.innerbattle .rightbar:has(.trainer + .trainer) .trainer {
-	padding-top: 6px;
+.innerbattle .trainer .picon.psn-ball-status {
+	background-position: -33px -3.5px !important;
 }
-.innerbattle .leftbar:has(.trainer + .trainer) .trainer > .trainersprite,
-.innerbattle .rightbar:has(.trainer + .trainer) .trainer > .trainersprite {
-	width: 44px;
-	height: 44px;
-	margin-bottom: 6px;
+
+/* Fainted: the ball turns grey. */
+.innerbattle .trainer .picon.psn-ball-fainted {
+	background-position: -5px -3.5px !important;
+	filter: grayscale(1) brightness(0.95) !important;
+	opacity: 0.6 !important;
 }
-.innerbattle .leftbar:has(.trainer + .trainer) .trainer > .teamicons,
-.innerbattle .rightbar:has(.trainer + .trainer) .trainer > .teamicons {
-	padding-top: 5px;
-	gap: 2px;
-	zoom: 0.8;
+
+.innerbattle .trainer .picon.psn-ball-empty {
+	display: none;
+}
+
+/* Larger hover target than the small ball itself. */
+.innerbattle .trainer .picon::before {
+	content: "";
+	position: absolute;
+	inset: -4px -2px;
+}
+
+/* Hover a ball to see which Pokémon is inside. */
+.innerbattle .trainer .picon::after {
+	content: attr(data-psn-tip);
+	position: absolute;
+	left: 0;
+	bottom: calc(100% + 6px);
+	display: none;
+	padding: 4px 7px;
+	background: rgba(9, 12, 17, 0.96);
+	border: 1px solid rgba(255, 255, 255, 0.2);
+	border-left: 2px solid var(--ps-accent-2);
+	border-radius: 1px;
+	box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+	color: #ffffff;
+	font-family: var(--ps-font, "Segoe UI", system-ui, sans-serif);
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.01em;
+	line-height: 1.3;
+	text-align: left;
+	text-transform: none;
+	white-space: nowrap;
+	pointer-events: none;
+	z-index: 30;
+}
+
+.innerbattle .trainer .picon[data-psn-tip]:hover::after {
+	display: block;
+}
+
+/* The opponent HUD sits at the top edge, so its ball tips open downward. */
+.innerbattle .rightbar .trainer .picon::after {
+	top: calc(100% + 6px);
+	bottom: auto;
+	left: auto;
+	right: 0;
+}
+
+.innerbattle .leftbar .trainer .picon::after {
+	border-left-color: var(--ps-accent);
 }

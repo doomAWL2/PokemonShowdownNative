@@ -3452,6 +3452,8 @@
 		if (target.closest('#psn-hovercard, #psn-overlay')) return;
 		var candidate = target.closest('.picon, .switchmenu button, .battle-log .battle-history, .battle-log .chat');
 		if (!candidate) return;
+		// The team balls in the battle HUD have their own small hover tip.
+		if (candidate.matches && candidate.matches('.innerbattle .teamicons .picon')) return;
 		if (!inBattleRoom(candidate)) return;
 		if (candidate === state.hoverEl) return;
 		state.mouseX = ev.clientX;
@@ -3496,6 +3498,131 @@
 	document.addEventListener('scroll', function () { hideHoverCard(); }, true);
 	window.addEventListener('blur', function () { hideHoverCard(); });
 
+	/* ------------------------------------------------------------------ */
+	/* Battle HUD: doubles stat bars and the Poké Ball team row            */
+	/* ------------------------------------------------------------------ */
+
+	// Doubles and FFA: Showdown stacks the two stat bars of one side 22 px
+	// apart. Move the name, the status/stat-boost chips and the HP badge of
+	// each bar into one header row (with the HP track below it), so the panel
+	// is 22 px tall, stacked panels never cover each other, and a long name
+	// shortens instead of running under the chips or the HP badge.
+	function restructureStatbars(stage) {
+		var doubles = !!stage.querySelector('.statbar.rightstatbar');
+		var bars = stage.querySelectorAll('.statbar');
+		for (var i = 0; i < bars.length; i++) {
+			var bar = bars[i];
+			var hpbar = bar.querySelector(':scope > .hpbar');
+			if (!hpbar) continue;
+			if (!doubles) {
+				var oldHead = bar.querySelector(':scope > .psn-barhead');
+				if (oldHead) {
+					var oldStrong = oldHead.querySelector('strong');
+					var oldStatus = oldHead.querySelector('.status');
+					var oldHp = oldHead.querySelector('.hptext');
+					if (oldStrong) bar.insertBefore(oldStrong, oldHead);
+					if (oldHp) hpbar.insertBefore(oldHp, hpbar.firstChild);
+					if (oldStatus) hpbar.appendChild(oldStatus);
+					oldHead.parentNode.removeChild(oldHead);
+				}
+				bar.classList.remove('psn-dbl');
+				continue;
+			}
+			var head = bar.querySelector(':scope > .psn-barhead');
+			if (!head) {
+				head = document.createElement('div');
+				head.className = 'psn-barhead';
+				bar.insertBefore(head, bar.firstChild);
+			}
+			var strong = bar.querySelector(':scope > strong');
+			if (strong && strong.parentNode !== head) head.appendChild(strong);
+			var status = hpbar.querySelector(':scope > .status') || bar.querySelector('.status');
+			if (status && status.parentNode !== head) head.appendChild(status);
+			var hptext = hpbar.querySelector(':scope > .hptext') || bar.querySelector('.hptext');
+			if (hptext && hptext.parentNode !== head) head.appendChild(hptext);
+			if (!bar.classList.contains('psn-dbl')) bar.classList.add('psn-dbl');
+		}
+	}
+
+	// Turn each team slot into a small Poké Ball: red for a healthy Pokémon,
+	// yellow when it has a status condition, grey when it has fainted. Hover
+	// text comes from the battle data; never-revealed Pokémon only say so.
+	function tagTeamHud(stage) {
+		var room = stage.closest('.ps-room');
+		var roomid = room && room.id ? room.id.replace(/^room-/, '') : '';
+		var psRoom = roomid && window.PS && PS.rooms ? PS.rooms[roomid] : null;
+		var battle = psRoom && psRoom.battle;
+		var icons = stage.querySelectorAll('.teamicons .picon');
+		for (var i = 0; i < icons.length; i++) {
+			var icon = icons[i];
+			var kind = icon.getAttribute('data-psn-kind');
+			if (!kind) {
+				var tooltip = icon.getAttribute('data-tooltip');
+				var title = icon.getAttribute('title');
+				var label = icon.getAttribute('aria-label');
+				if (tooltip) kind = 'poke';
+				else if (title || label) kind = 'hidden';
+				else kind = 'empty';
+				icon.setAttribute('data-psn-kind', kind);
+				// The browser's own title tip would show on top of ours.
+				if (title) icon.removeAttribute('title');
+			}
+			var cls = '';
+			var tip = '';
+			if (kind === 'empty') {
+				cls = 'psn-ball-empty';
+			} else if (kind === 'hidden') {
+				var hiddenLabel = icon.getAttribute('aria-label') || '';
+				tip = /illusion/i.test(hiddenLabel) ? 'Unrevealed Illusion user' : 'Not revealed';
+			} else {
+				var code = icon.getAttribute('data-tooltip') || '';
+				var m = /^pokemon\|(\d+)\|(\d+)(?:\|(.+))?$/.exec(code);
+				var poke = null;
+				if (m && battle && battle.sides) {
+					var side = battle.sides[+m[1]];
+					if (side && side.pokemon) poke = side.pokemon[+m[2]];
+				}
+				if (m && m[3] === 'illusion') {
+					tip = 'Illusion user';
+				} else if (poke) {
+					var fainted = !!poke.fainted || (!!poke.ident && poke.maxhp > 0 && poke.hp <= 0);
+					var name = poke.name || poke.speciesForme || '';
+					if (name && poke.speciesForme && name !== poke.speciesForme) {
+						name += ' (' + poke.speciesForme + ')';
+					}
+					var parts = [name || 'Pokémon'];
+					if (poke.level) parts.push('L' + poke.level);
+					if (fainted) {
+						cls = 'psn-ball-fainted';
+						parts.push('Fainted');
+					} else if (poke.maxhp > 0) {
+						var pct = poke.hp >= poke.maxhp ? 100 : Math.max(1, Math.ceil(100 * poke.hp / poke.maxhp));
+						parts.push(pct + '%');
+					}
+					if (poke.status) {
+						if (!fainted) cls = 'psn-ball-status';
+						parts.push(String(poke.status).toUpperCase());
+					}
+					tip = parts.join(' · ');
+				} else {
+					tip = icon.getAttribute('aria-label') || '';
+				}
+			}
+			icon.classList.remove('psn-ball-status', 'psn-ball-fainted', 'psn-ball-empty', 'has-tooltip');
+			if (cls) icon.classList.add(cls);
+			if (tip) icon.setAttribute('data-psn-tip', tip);
+			else icon.removeAttribute('data-psn-tip');
+		}
+	}
+
+	function refreshBattleHuds() {
+		var stages = document.querySelectorAll('.psn-battle-room .innerbattle');
+		for (var i = 0; i < stages.length; i++) {
+			restructureStatbars(stages[i]);
+			tagTeamHud(stages[i]);
+		}
+	}
+
 	var scanScheduled = false;
 	function scheduleScan() {
 		if (scanScheduled) return;
@@ -3503,11 +3630,13 @@
 		window.requestAnimationFrame(function () {
 			scanScheduled = false;
 			ensureDock();
+			refreshBattleHuds();
 		});
 	}
 
 	function scanBattleBars() {
 		ensureDock();
+		refreshBattleHuds();
 	}
 
 	/* ------------------------------------------------------------------ */

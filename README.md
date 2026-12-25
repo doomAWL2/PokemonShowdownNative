@@ -4,14 +4,19 @@ A native Windows desktop app for Pokémon Showdown!, built with [Tauri](https://
 
 The app is a Rust shell (small, fast, no bundled browser) around the Showdown web client, which is licensed **AGPL-3.0**. This project is therefore also AGPL-3.0. Any modified version you distribute must be published under the same license.
 
-![Classic Showdown battle screen with the native HP bar panels, reworked Your team and Opponent cards at the sides, and the move deck below](docs/v1.5-battle.webp)
+![Classic Showdown battle screen with the native HP bar panels, the small Poké Ball team rows inside the battle corners, a larger battle stage and the move deck below](docs/v1.5-battle.webp)
+
+![Doubles battle with the compact one-row HP bars, status and stat-change chips, and the grey, yellow and red team balls](docs/v1.5-battle-doubles.webp)
 
 ## New in v1.5.0: native battle look on the normal Showdown battlefield
 
 This release replaces the 1.5.0–2.0.0 line. Those releases added 3D battle models, a fullscreen battle screen and custom arena pictures; all of them are removed. The app is back on the classic battle layout with 2D animated sprites and the chat column. Battles use the normal Pokémon Showdown battlefield again: the original Showdown backdrops, camera and Pokémon positions are unchanged.
 
-- **Reworked battle HP bars.** Showdown's own HP bars now use the app's style: a dark glass panel with the side colour strip, the name and level, a flat HP bar (green, yellow or red), the HP percentage in a badge, and small flat labels for status and stat changes. The bars stay in Showdown's own place and keep Showdown's own size; nothing on the battle field moves. Doubles and FFA use a compact single-row panel.
-- **Reworked battle side cards.** The player and opponent cards are now dark glass panels with a **Your team** / **Opponent** label, the trainer name, a framed trainer portrait with a team colour strip and the six team slots in a 2 × 3 grid. Doubles and FFA cards use a compact layout.
+- **Reworked battle HP bars.** Showdown's own HP bars now use the app's style: a dark glass panel with the side colour strip, the name and level, a flat HP bar (green, yellow or red), the HP percentage in a badge, and small flat labels for status and stat changes. The bars stay in Showdown's own place and keep Showdown's own size; nothing on the battle field moves.
+- **Doubles and FFA HP bars fixed.** The doubles bar is one 22 px row: name, status and stat-change chips (BRN, PAR, 2× Atk, 0.67× Spe, ...) and the HP percentage in the header, the HP track below. Stacked bars no longer cover each other, chips never overlap the name, and a long name is shortened with `...`.
+- **Team ball HUD inside the battle.** The big side cards are gone. A small row of Poké Balls sits on the battle field: your team at the bottom-left, the opponent's at the top-right. The balls show the team size: red/white for a healthy Pokémon, yellow when it has a status condition (also after it switches out), grey for a fainted Pokémon, and unrevealed slots show as normal balls. Hover a ball to see which Pokémon is inside (for revealed Pokémon); hover the small trainer name to see the trainer avatar. The HUD stays clear of the Pokémon and the HP bars.
+- **Bigger battle stage, smaller chat.** The stage grows up to 1.75× its base size, so the field is wider to the right and the chat column is narrower. The move deck is a little tighter so the moves and switches still fit under the larger stage.
+- **No clipped last chat line.** The battle chat log ends at the top of the chat input with a small gap under the last line, so the newest message is fully visible when you send it.
 - **Hover cards and Pokédex sprites for new forms.** Hover cards and the Pokédex find the right sprite for hyphenated forms (Rapidash-Galar, Charizard-Mega-X, Charizard-Gmax, ...), and a form without its own sprite falls back to its base species sprite instead of a blank box.
 
 **Coming from 2.0.0?** Open **Settings → Updates**, find **v1.5.0** in the list and click **Install this version**. The app downloads the setup, restarts itself and shows the change log.
@@ -33,8 +38,8 @@ The same look and tools are also available as a Chromium browser extension for *
 
 ## Features (v1.5.0)
 
-- **Native battle look (v1.5.0).** Battles use the normal Pokémon Showdown battlefield: original backdrops, camera and Pokémon positions. The Pokémon HP bars and the player and opponent side cards are dark glass panels in the app's style (side colour strip, framed trainer portrait, 2 × 3 team grid, flat HP bar with the percentage in a badge, flat status and stat-change labels). Battles use the classic side-by-side layout with the chat column and Showdown's 2D animated sprites; hover cards and the Pokédex find sprites for hyphenated forms.
-- **Sidebar and battle layout (v0.5.0–v0.5.1).** Hide and show the sidebar with the button in the sidebar header (the choice is remembered). In battles, the stage can grow up to 1.55× its base size, the move and switch deck is a little more compact so it fits without a scrollbar, and the battle chat fills the full-height right column. Battle rooms in the sidebar show the format badge above the player names.
+- **Native battle look (v1.5.0).** Battles use the normal Pokémon Showdown battlefield: original backdrops, camera and Pokémon positions. The Pokémon HP bars are dark glass panels in the app's style (side colour strip, flat HP bar with the percentage in a badge, flat status and stat-change labels); doubles and FFA use a compact one-row panel. The big side cards are replaced by a row of Poké Ball team icons inside the battle corners (red = healthy, yellow = status condition, grey = fainted; hover a ball for the name, the tiny trainer name for the avatar). The stage is larger, the chat column is narrower, and the last chat line stays above the input. Battles use the classic side-by-side layout with the chat column and Showdown's 2D animated sprites; hover cards and the Pokédex find sprites for hyphenated forms.
+- **Sidebar and battle layout (v0.5.0–v1.5.0).** Hide and show the sidebar with the button in the sidebar header (the choice is remembered). In battles, the stage can grow up to 1.75× its base size, the move and switch deck is a little more compact so it fits under the stage, and the battle chat fills the full-height right column. Battle rooms in the sidebar show the format badge above the player names.
 - **Update popup and version switcher.** The app checks GitHub for a newer release at start and offers **Update now** or **Not now**. Settings → Updates keeps the available update and lists every release, so you can install an older or newer version. Since v0.5.3, **Update now** downloads the update in the background with a download bar, runs the setup silently, restarts the app, and shows the change log with a **Close** button. If Windows asks for admin rights (UAC), choose **Yes**.
 - **Online and login.** Connects directly to the Showdown game server and sends login server queries through a Rust proxy with saved cookies, so login works from the app.
 - **New layout.** Left app sidebar, Home dashboard with Quick Battle hero and action tiles, battle command deck, modern chat feed and composer, and a clean geometric background. Sharp dark and light themes. Switch theme from Settings or the client's Options. The choice is saved.
@@ -49,7 +54,7 @@ The same look and tools are also available as a Chromium browser extension for *
 
 ### Known limits
 
-- The Windows build is compiled in GitHub Actions; this release was built and checked on Linux only. Live login and battles were checked against the live server in a browser with the native flag, but not inside the packaged Windows app.
+- The Windows build is compiled in GitHub Actions; this release was built and checked on Linux only. The battle layout was checked in a browser with the native flag and test battle data (single and double battles), but not in a live ladder battle or inside the packaged Windows app.
 - The icon is based on a 32×32 source, so it looks soft at large sizes.
 - Sprites and animated sprite data load from Pokémon Database and the live Showdown servers at runtime, so the app needs internet access. Pokédex data is cached locally after the first view; if Pokémon Database cannot be reached, moves fall back to the bundled Showdown learnsets.
 - Showdex downloads its Smogon/pkmn sets and fonts from the internet. Without internet it runs on the data bundled in `vendor/showdex/` and system fonts.

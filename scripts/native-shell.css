@@ -1537,11 +1537,11 @@ body.psn-shell .psn-battle-room .battle-controls {
 	left: 0 !important;
 	right: 0 !important;
 	width: auto !important;
-	padding: 10px 12px 10px !important;
+	padding: 8px 12px 6px !important;
 }
 
 body.psn-shell .psn-battle-room .battle-controls::before {
-	margin-bottom: 2px;
+	margin-bottom: 0;
 }
 
 body.psn-shell .psn-battle-room .battle-controls .whatdo {
@@ -1552,25 +1552,25 @@ body.psn-shell .psn-battle-room .battle-controls .whatdo {
 body.psn-shell .psn-battle-room .moveselect,
 body.psn-shell .psn-battle-room .switchselect,
 body.psn-shell .psn-battle-room .shiftselect {
-	padding: 7px 0 4px !important;
+	padding: 5px 0 3px !important;
 }
 
 body.psn-shell .psn-battle-room .battle-controls .movemenu {
-	gap: 6px !important;
-}
-
-body.psn-shell .psn-battle-room .battle-controls .movebutton {
-	min-height: 62px !important;
-	padding: 9px 12px 22px 14px !important;
-}
-
-body.psn-shell .psn-battle-room .battle-controls .switchmenu {
 	gap: 5px !important;
 }
 
+body.psn-shell .psn-battle-room .battle-controls .movebutton {
+	min-height: 54px !important;
+	padding: 7px 12px 19px 14px !important;
+}
+
+body.psn-shell .psn-battle-room .battle-controls .switchmenu {
+	gap: 4px !important;
+}
+
 body.psn-shell .psn-battle-room .battle-controls .switchmenu button {
-	height: 42px !important;
-	min-height: 42px !important;
+	height: 40px !important;
+	min-height: 40px !important;
 	padding: 5px 6px 10px 46px !important;
 }
 
@@ -1578,14 +1578,17 @@ body.psn-shell .psn-battle-room .battle-controls .megaevo-box {
 	padding-top: 4px !important;
 }
 
-/* Battle chat: full-height right column again. */
+/* Battle chat: full-height right column again. Leave the exact height of the
+ * chat input free under the log, plus a small gap, so the newest line is never
+ * covered by the input box. native-shell.js keeps the variable in step. */
 body.psn-shell .psn-battle-room .battle-log {
+	bottom: var(--psn-chat-input-h, 52px) !important;
 	border-left: 1px solid var(--ps-border) !important;
 	background: var(--ps-chat-bg) !important;
 }
 
 body.psn-shell .psn-battle-room .battle-log .inner {
-	padding: 44px 16px 10px 16px !important;
+	padding: 44px 16px 20px 16px !important;
 }
 
 body.psn-shell .psn-battle-room .chat-log-add {

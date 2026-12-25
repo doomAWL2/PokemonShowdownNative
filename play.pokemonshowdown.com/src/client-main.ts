@@ -2176,7 +2176,7 @@ export const PS = new class extends PSModel {
 		// whole right column), so the battle stage can grow a bit larger than
 		// its 640x360 base size.
 		const nativeShell = !!document.body?.classList.contains('psn-shell');
-		const maxScale = nativeShell ? 1.55 : 1;
+		const maxScale = nativeShell ? 1.75 : 1;
 		let scale = Math.min(maxScale, width / 640, height / 360);
 		const uncappedBattleHeight = Math.round(360 * scale);
 		let layout: BattlePanelLayout = width > 780 ? 'side-by-side' :
@@ -2189,10 +2189,10 @@ export const PS = new class extends PSModel {
 		if (layout === 'side-by-side' && width >= 500) {
 			const legacyScale = Math.min(1, width / 640, height / 360, Math.max(0, width - 180) / 640);
 			if (nativeShell) {
-				// Reserve 260px on the right for the full-height chat column, and
-				// 400px below the stage for the command deck, but never shrink
+				// Reserve 210px on the right for the full-height chat column, and
+				// 350px below the stage for the command deck, but never shrink
 				// below the classic size (scrolling beats a tiny stage).
-				const fitScale = Math.min(scale, (width - 260) / 640, Math.max(0, height - 400) / 360);
+				const fitScale = Math.min(scale, (width - 210) / 640, Math.max(0, height - 350) / 360);
 				scale = Math.max(legacyScale, fitScale);
 			} else {
 				scale = legacyScale;
